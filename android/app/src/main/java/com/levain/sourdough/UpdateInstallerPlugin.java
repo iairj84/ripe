@@ -2,8 +2,12 @@ package com.levain.sourdough;
 
 import android.content.Intent;
 import android.net.Uri;
+
+import java.io.File;
 import android.os.Build;
 import android.provider.Settings;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -36,17 +40,41 @@ public class UpdateInstallerPlugin extends Plugin {
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getContext().getPackageName()));
             settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(settingsIntent);
+            try {
+                getContext().startActivity(settingsIntent);
+            } catch (Exception error) {
+                call.reject("Could not open the install permission screen.");
+                return;
+            }
             JSObject result = new JSObject();
             result.put("needsPermission", true);
             call.resolve(result);
             return;
         }
 
+        // Filesystem reports a file:// path; Android 7+ refuses to hand one of those
+        // to another app, so the cache file goes out through the FileProvider.
+        String path = uriString.startsWith("file://") ? uriString.substring("file://".length()) : uriString;
+        File apk = new File(Uri.decode(path));
+        if (!apk.exists()) {
+            call.reject("The downloaded update is missing.");
+            return;
+        }
+
+        Uri apkUri = FileProvider.getUriForFile(
+                getContext(),
+                getContext().getPackageName() + ".fileprovider",
+                apk);
+
         Intent installIntent = new Intent(Intent.ACTION_VIEW);
-        installIntent.setDataAndType(Uri.parse(uriString), "application/vnd.android.package-archive");
+        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
         installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(installIntent);
+        try {
+            getContext().startActivity(installIntent);
+        } catch (Exception error) {
+            call.reject("Android would not open the installer: " + error.getMessage());
+            return;
+        }
 
         JSObject result = new JSObject();
         result.put("needsPermission", false);
