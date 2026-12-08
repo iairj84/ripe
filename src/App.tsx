@@ -407,7 +407,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div>
-          <p className="brand">Levain</p>
+          <p className="brand">Ripe</p>
           <h1 className="screen-title">{TITLES[tab]}</h1>
         </div>
         <button
@@ -655,7 +655,7 @@ export default function App() {
             ref={backupFileRef}
             type="file"
             accept="application/json,.json"
-            aria-label="Choose a Levain backup file"
+            aria-label="Choose a Ripe backup file"
             style={{ display: 'none' }}
             onChange={(event) => void pickBackupFile(event)}
           />

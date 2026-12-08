@@ -1,4 +1,4 @@
-# Levain
+# Ripe
 
 A sourdough starter and bake app: track the starter's weight, log feeds with a ratio, get reminders before the jar goes hungry, keep recipes, run a bake log with step reminders, and do the dough maths.
 

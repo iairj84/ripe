@@ -9,6 +9,8 @@ import { isNative } from './notify';
  */
 
 export const BACKUP_VERSION = 1;
+/** The app was called Levain before the rename; older files carry that tag. */
+const APP_TAGS = new Set(['ripe', 'levain']);
 
 export interface BackupSummary {
   exportedAt: string | null;
@@ -25,7 +27,7 @@ export interface BackupPayload {
 
 export function makeBackupText(data: AppData, at = new Date()): string {
   return JSON.stringify(
-    { app: 'levain', version: BACKUP_VERSION, exportedAt: at.toISOString(), data },
+    { app: 'ripe', version: BACKUP_VERSION, exportedAt: at.toISOString(), data },
     null,
     2,
   );
@@ -35,9 +37,9 @@ function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-/** levain-backup-20261208-1015.json */
+/** ripe-backup-20261208-1015.json */
 export function backupFilename(at = new Date()): string {
-  return `levain-backup-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(
+  return `ripe-backup-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(
     at.getMinutes(),
   )}.json`;
 }
@@ -52,12 +54,13 @@ export function readBackup(text: string): BackupPayload {
   }
 
   const envelope = parsed as { app?: unknown; exportedAt?: unknown; data?: unknown } | null;
-  const wrapped = Boolean(envelope) && typeof envelope === 'object' && envelope!.app === 'levain';
+  const wrapped =
+    Boolean(envelope) && typeof envelope === 'object' && APP_TAGS.has(String(envelope!.app ?? ''));
   const raw = wrapped ? envelope!.data : parsed;
   const candidate = raw as Partial<AppData> | null;
 
   if (!candidate || typeof candidate !== 'object' || !candidate.starter || typeof candidate.starter !== 'object') {
-    throw new Error('That file is not a Levain backup.');
+    throw new Error('That file is not a Ripe backup.');
   }
 
   const data = adoptData(candidate);
@@ -106,9 +109,9 @@ export async function saveBackup(data: AppData): Promise<'share' | 'download' | 
     const { uri } = await Filesystem.getUri({ path: filename, directory: Directory.Cache });
     try {
       await Share.share({
-        title: 'Levain backup',
+        title: 'Ripe backup',
         files: [uri],
-        dialogTitle: 'Save your Levain backup',
+        dialogTitle: 'Save your Ripe backup',
       });
     } catch (error) {
       // Backing out of the sheet means nothing was kept, so say so rather than

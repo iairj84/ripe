@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.levain.sourdough',
-  appName: 'Levain',
+  appName: 'Ripe',
   webDir: 'dist',
   android: {
     allowMixedContent: false,

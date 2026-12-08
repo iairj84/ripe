@@ -2,6 +2,7 @@ import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, RecipeStep, Starter
 import { HOUR } from './time';
 import { PACK_RECIPES, PACK_VERSION, clonePackRecipes, upgradePackNotes, upgradePackTemps } from '../data/recipes';
 
+/** Kept from the Levain days on purpose: the same key means the rename keeps every feed and bake. */
 const KEY = 'levain.v1';
 
 export function uid(prefix = 'id'): string {

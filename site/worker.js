@@ -161,7 +161,7 @@ async function readPage(start) {
 
     const response = await fetch(current.toString(), {
       headers: {
-        'user-agent': 'LevainRecipeReader/1.1 (sourdough starter app)',
+        'user-agent': 'RipeRecipeReader/1.1 (sourdough starter app)',
         accept: 'text/html,application/xhtml+xml',
         'accept-language': 'en',
       },
@@ -310,10 +310,10 @@ export default {
 
     const response = await env.ASSETS.fetch(request);
 
-    if (pathname === '/levain.apk' && response.ok) {
+    if (pathname === '/ripe.apk' && response.ok) {
       const headers = new Headers(response.headers);
       headers.set('content-type', 'application/vnd.android.package-archive');
-      headers.set('content-disposition', 'attachment; filename="levain-1.15.apk"');
+      headers.set('content-disposition', 'attachment; filename="ripe-1.16.apk"');
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
