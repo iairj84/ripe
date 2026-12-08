@@ -12,6 +12,7 @@ import {
   levainBuild,
   round,
   waterForTarget,
+  waterTempFor,
 } from '../lib/calc';
 import { duration } from '../lib/time';
 
@@ -309,6 +310,13 @@ function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit)
   const bulk = fermentTiming({ tempC, referenceHours: 4.5 });
   const levain = fermentTiming({ tempC, referenceHours: 5 });
 
+  // Mixing four things at four temperatures: the water takes the balance.
+  const [targetC, setTargetC] = useState(24);
+  const [flourC, setFlourC] = useState(21);
+  const [roomC, setRoomC] = useState(22);
+  const [levainC, setLevainC] = useState(24);
+  const waterC = waterTempFor({ targetC, flourC, roomC, starterC: levainC });
+
   return (
     <div className="stack">
       <Segmented
@@ -358,6 +366,42 @@ function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit)
           Rule of thumb: fermentation roughly doubles in speed for each {unit === 'f' ? '18 °F' : '10 °C'}, so the same
           dough is about twice as fast at {formatTemp(28, unit)} as at {formatTemp(18, unit)}. Your starter, flour and
           shaping set the real clock.
+        </p>
+      </div>
+
+      <div className="result-card">
+        <h3>Water temperature</h3>
+        <div className="grid-2">
+          <NumField
+            label="Dough target"
+            value={Math.round(tempFromC(targetC, unit))}
+            suffix={tempSuffix(unit)}
+            onChange={(value) => setTargetC(tempToC(Math.max(0, value), unit))}
+          />
+          <NumField
+            label="Flour"
+            value={Math.round(tempFromC(flourC, unit))}
+            suffix={tempSuffix(unit)}
+            onChange={(value) => setFlourC(tempToC(Math.max(0, value), unit))}
+          />
+          <NumField
+            label="Kitchen"
+            value={Math.round(tempFromC(roomC, unit))}
+            suffix={tempSuffix(unit)}
+            onChange={(value) => setRoomC(tempToC(Math.max(0, value), unit))}
+          />
+          <NumField
+            label="Levain"
+            value={Math.round(tempFromC(levainC, unit))}
+            suffix={tempSuffix(unit)}
+            onChange={(value) => setLevainC(tempToC(Math.max(0, value), unit))}
+          />
+        </div>
+        <p className="big-result">{formatTemp(waterC, unit)}</p>
+        <p className="note">Weigh the water at this temperature and the mixed dough lands at {formatTemp(targetC, unit)}.</p>
+        <p className="hint-line">
+          Four-part rule of thumb: water = 4 × dough − (flour + kitchen + levain). It ignores mixer friction, so check the
+          dough once and adjust next time.
         </p>
       </div>
     </div>

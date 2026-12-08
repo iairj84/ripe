@@ -19,6 +19,15 @@ export function hasRetardStep(recipe: Recipe): boolean {
   return chronological(recipe).some((step) => RETARD_LABEL.test(step.label));
 }
 
+/** Hours the recipe gives the bulk: mix to the fridge, or to the oven when there is no retard. */
+export function authoredBulkHours(recipe: Recipe): number {
+  const steps = chronological(recipe);
+  if (steps.length === 0) return 0;
+  const end = steps.find((step) => RETARD_LABEL.test(step.label)) ?? steps.find((step) => OVEN_LABEL.test(step.label));
+  if (!end) return 0;
+  return Math.max(0, (end.minutes - steps[0].minutes) / 60);
+}
+
 /** Hours the recipe itself leaves between its retard step and the bake. */
 export function authoredRetardHours(recipe: Recipe): number {
   const steps = chronological(recipe);
@@ -66,6 +75,8 @@ export interface PlanInput {
   feedLeadHours: number;
   starter: { name: string; flour: string | null };
   now: number;
+  /** Stretches the run up to the fridge for a slower or faster kitchen; 1 keeps the recipe. */
+  bulkScale?: number;
 }
 
 /**
@@ -84,17 +95,33 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const afterRetard = retardIndex >= 0 ? steps[retardIndex + 1] : null;
   const authoredGap = retardStep && afterRetard ? Math.max(0, afterRetard.minutes - retardStep.minutes) : 0;
   const retardHours = retardStep ? Math.max(0, input.retardHours) : 0;
-  const delta = retardStep ? retardHours * 60 - authoredGap : 0;
+  const retardDelta = retardStep ? retardHours * 60 - authoredGap : 0;
+
+  // Bulk stretches or shrinks everything up to the fridge (or the oven when the
+  // recipe has no retard). The retard and the bake keep their authored lengths,
+  // so only the wait before shaping moves.
+  const bulkEnd =
+    retardStep ?? steps.find((step) => OVEN_LABEL.test(step.label)) ?? steps[steps.length - 1];
+  const bulkScale = Math.min(2.5, Math.max(0.4, input.bulkScale ?? 1));
+  const bulkDelta = Math.round(bulkEnd.minutes * (bulkScale - 1));
+  const stretched = steps.map((step) => {
+    if (bulkScale === 1) return { ...step };
+    if (step.minutes < bulkEnd.minutes) return { ...step, minutes: Math.round(step.minutes * bulkScale) };
+    return { ...step, minutes: step.minutes + bulkDelta };
+  });
+  const stretchedRetard = retardIndex >= 0 ? stretched[retardIndex] : null;
 
   const planned: RecipeStep[] = [];
-  steps.forEach((step, index) => {
-    if (retardStep && index === retardIndex) {
+  stretched.forEach((step, index) => {
+    if (stretchedRetard && index === retardIndex) {
       // No retard asked for: drop the step and let the bake slide up to it.
       if (retardHours > 0) planned.push({ ...step });
       return;
     }
     const minutes =
-      retardStep && index > retardIndex ? Math.max(retardStep.minutes, step.minutes + delta) : step.minutes;
+      stretchedRetard && index > retardIndex
+        ? Math.max(stretchedRetard.minutes, step.minutes + retardDelta)
+        : step.minutes;
     planned.push({ ...step, minutes });
   });
 
@@ -102,7 +129,7 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const bakeMinutes = Math.max(0, input.bakeMinutes);
   const ovenInAt = startAt + ovenStep.minutes * MINUTE;
   const ovenOutAt = ovenInAt + bakeMinutes * MINUTE;
-  const retardStartAt = retardStep && retardHours > 0 ? startAt + retardStep.minutes * MINUTE : null;
+  const retardStartAt = stretchedRetard && retardHours > 0 ? startAt + stretchedRetard.minutes * MINUTE : null;
   const feedLeadHours = Math.max(0, input.feedLeadHours);
   const feedAt = startAt - feedLeadHours * HOUR;
 

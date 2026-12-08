@@ -313,7 +313,7 @@ export default {
     if (pathname === '/levain.apk' && response.ok) {
       const headers = new Headers(response.headers);
       headers.set('content-type', 'application/vnd.android.package-archive');
-      headers.set('content-disposition', 'attachment; filename="levain-1.12.apk"');
+      headers.set('content-disposition', 'attachment; filename="levain-1.13.apk"');
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,

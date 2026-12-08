@@ -196,3 +196,32 @@ export function fermentTiming(input: {
   const factor = 2 ** ((input.tempC - referenceC) / 10);
   return { factor, hours: referenceHours / Math.max(0.05, factor) };
 }
+
+/**
+ * The temperature fermentation actually follows: mostly the dough itself, with
+ * the room it sits in pulling it a little further one way or the other.
+ */
+export function doughTempC(input: { doughC: number; kitchenC: number }): number {
+  return input.doughC * 0.7 + input.kitchenC * 0.3;
+}
+
+/** How long the bulk takes at these temperatures, against the recipe's own time (taken at 24 °C). */
+export function bulkEstimate(input: {
+  doughC: number;
+  kitchenC: number;
+  authoredHours: number;
+}): { tempC: number; hours: number; factor: number } {
+  const tempC = doughTempC(input);
+  const authored = Math.max(0.25, input.authoredHours);
+  const timing = fermentTiming({ tempC, referenceHours: authored, referenceC: 24 });
+  return { tempC, hours: timing.hours, factor: timing.factor };
+}
+
+/**
+ * Water temperature to land the mixed dough on `targetC`, by the usual four-part
+ * sum: flour, kitchen and levain each pull the mix their own way, so the water
+ * takes the balance (water = 4 × dough − flour − kitchen − levain).
+ */
+export function waterTempFor(input: { targetC: number; flourC: number; roomC: number; starterC: number }): number {
+  return 4 * input.targetC - input.flourC - input.roomC - input.starterC;
+}

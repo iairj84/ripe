@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import type { AppData, Bake, Recipe } from '../types';
 import { Empty, Icon, NumField, Sheet, Stars, TextField, Toggle, type IconName } from '../components/ui';
 import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
-import { authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
+import { authoredBulkHours, authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
 import { batchLabel } from '../lib/batch';
-import { grams } from '../lib/calc';
+import { bulkEstimate, grams } from '../lib/calc';
 import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { makeBake } from '../lib/store';
 import {
@@ -85,6 +85,9 @@ export function Bakes({
   const [planOvenMinutes, setPlanOvenMinutes] = useState(45);
   const [planOvenTempC, setPlanOvenTempC] = useState(0);
   const [planLead, setPlanLead] = useState(5);
+  const [planDoughC, setPlanDoughC] = useState(24);
+  const [planKitchenC, setPlanKitchenC] = useState(21);
+  const [planBulkScale, setPlanBulkScale] = useState(1);
   const unit = data.tempUnit ?? 'c';
   const [planRemind, setPlanRemind] = useState(notificationsOn);
 
@@ -112,6 +115,9 @@ export function Bakes({
     setPlanOvenMinutes(first?.bakeMinutes ?? 45);
     setPlanOvenTempC(first?.bakeTempC ?? 0);
     setPlanLead(5);
+    setPlanDoughC(24);
+    setPlanKitchenC(21);
+    setPlanBulkScale(1);
     setPlanRemind(notificationsOn);
     setPlanOpen(true);
   };
@@ -121,6 +127,7 @@ export function Bakes({
     setPlanRetard(retardDefault(next));
     setPlanOvenMinutes(next.bakeMinutes ?? 45);
     setPlanOvenTempC(next.bakeTempC ?? 0);
+    setPlanBulkScale(1);
   };
 
   const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -154,6 +161,11 @@ export function Bakes({
   };
 
   const planRecipe = data.recipes.find((entry) => entry.id === planRecipeId) ?? null;
+  const authoredBulk = planRecipe ? authoredBulkHours(planRecipe) : 0;
+  const bulk =
+    authoredBulk > 0
+      ? bulkEstimate({ doughC: planDoughC, kitchenC: planKitchenC, authoredHours: authoredBulk })
+      : null;
   const plan = planRecipe
     ? buildBakePlan({
         recipe: planRecipe,
@@ -163,6 +175,7 @@ export function Bakes({
         feedLeadHours: planLead,
         starter: { name: data.starter.name, flour: lastFedFlour(data) },
         now,
+        bulkScale: planBulkScale,
       })
     : null;
 
@@ -415,6 +428,59 @@ export function Bakes({
           }}
           hint="How long it needs after a feed to be ripe — about 5 h in a warm kitchen. Cold starter can be taken out and fed straight away; set 0 if it is already ripe."
         />
+
+        <div className="grid-2">
+          <NumField
+            label="Dough temp"
+            value={Math.round(tempFromC(planDoughC, unit))}
+            suffix={tempSuffix(unit)}
+            onChange={(value) => setPlanDoughC(tempToC(Math.max(0, value), unit))}
+            hint="Taken after mixing."
+          />
+          <NumField
+            label="Kitchen temp"
+            value={Math.round(tempFromC(planKitchenC, unit))}
+            suffix={tempSuffix(unit)}
+            onChange={(value) => setPlanKitchenC(tempToC(Math.max(0, value), unit))}
+            hint="Where the dough sits."
+          />
+        </div>
+
+        {bulk && (
+          <div className="result-card">
+            <h3>Bulk ferment</h3>
+            <div className="summary-box">
+              <div className="result-row">
+                <span className="result-key">Recipe gives</span>
+                <span className="result-val">{duration(authoredBulk * HOUR)}</span>
+              </div>
+              <div className="result-row is-strong">
+                <span className="result-key">At {formatTemp(bulk.tempC, unit)}</span>
+                <span className="result-val">{duration(bulk.hours * HOUR)}</span>
+              </div>
+            </div>
+            <div className="chips">
+              <button
+                type="button"
+                className={`chip${planBulkScale === 1 ? ' active' : ''}`}
+                onClick={() => setPlanBulkScale(1)}
+              >
+                Recipe times
+              </button>
+              <button
+                type="button"
+                className={`chip${planBulkScale !== 1 ? ' active' : ''}`}
+                onClick={() => setPlanBulkScale(bulk.hours / authoredBulk)}
+              >
+                Use {duration(bulk.hours * HOUR)}
+              </button>
+            </div>
+            <p className="hint-line">
+              The dough leads, the room pulls it — only the steps up to the fridge move; the retard and the bake keep
+              their lengths.
+            </p>
+          </div>
+        )}
 
         <div className="divider" />
 
