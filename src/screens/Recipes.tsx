@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { AppData, Recipe, RecipeStep } from '../types';
+import type { AppData, Recipe, RecipeStep, TempUnit } from '../types';
 import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
 import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
+import { formatTemp, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { uid } from '../lib/store';
 import { nowIso } from '../lib/time';
 
@@ -54,6 +55,7 @@ export function Recipes({
   const [editing, setEditing] = useState<Recipe | null>(null);
 
   const recipe = data.recipes.find((entry) => entry.id === detailId) ?? null;
+  const unit: TempUnit = data.tempUnit ?? 'c';
 
   const [importOpen, setImportOpen] = useState(false);
   const [importUrl, setImportUrl] = useState('');
@@ -157,12 +159,16 @@ export function Recipes({
                 <span className="result-key">Salt</span>
                 <span className="result-val">{Math.round((recipe.flourTotal * recipe.saltPercent) / 100)} g</span>
               </div>
-              {recipe.bakeMinutes ? (
+              {(recipe.bakeMinutes || recipe.bakeTempC) && (
                 <div className="result-row">
                   <span className="result-key">In the oven</span>
-                  <span className="result-val">{recipe.bakeMinutes} min</span>
+                  <span className="result-val">
+                    {[recipe.bakeMinutes ? `${recipe.bakeMinutes} min` : null, formatTemp(recipe.bakeTempC, unit)]
+                      .filter(Boolean)
+                      .join(' at ')}
+                  </span>
                 </div>
-              ) : null}
+              )}
               <div className="result-row is-strong">
                 <span className="result-key">Dough</span>
                 <span className="result-val">
@@ -272,6 +278,7 @@ export function Recipes({
         <RecipeEditor
           open={editorOpen}
           initial={editing}
+          unit={unit}
           onClose={() => setEditorOpen(false)}
           onSave={(saved) => {
             onSave(saved);
@@ -289,11 +296,13 @@ function RecipeEditor({
   initial,
   onClose,
   onSave,
+  unit,
 }: {
   open: boolean;
   initial: Recipe;
   onClose: () => void;
   onSave: (recipe: Recipe) => void;
+  unit: TempUnit;
 }) {
   const [draft, setDraft] = useState<Recipe>(initial);
 
@@ -324,6 +333,7 @@ function RecipeEditor({
                 ...draft,
                 name: draft.name.trim(),
                 bakeMinutes: draft.bakeMinutes && draft.bakeMinutes > 0 ? draft.bakeMinutes : undefined,
+                bakeTempC: draft.bakeTempC && draft.bakeTempC > 0 ? Math.round(draft.bakeTempC) : undefined,
               })
             }
           >
@@ -344,22 +354,31 @@ function RecipeEditor({
           suffix="%"
           onChange={(starterPercent) => patch({ starterPercent })}
         />
-                  <NumField
-            label="Salt"
-            value={draft.saltPercent}
-            suffix="%"
-            step={0.1}
-            onChange={(saltPercent) => patch({ saltPercent })}
-          />
-        </div>
+        <NumField
+          label="Salt"
+          value={draft.saltPercent}
+          suffix="%"
+          step={0.1}
+          onChange={(saltPercent) => patch({ saltPercent })}
+        />
+      </div>
 
-      <NumField
-        label="In the oven"
-        value={draft.bakeMinutes ?? 0}
-        suffix="min"
-        onChange={(value) => patch({ bakeMinutes: Math.max(0, value) })}
-        hint="Used by the planner and the recipe card. Leave 0 to assume 45 min."
-      />
+      <div className="grid-2">
+        <NumField
+          label="In the oven"
+          value={draft.bakeMinutes ?? 0}
+          suffix="min"
+          onChange={(value) => patch({ bakeMinutes: Math.max(0, value) })}
+          hint="Used by the planner. Leave 0 to assume 45 min."
+        />
+        <NumField
+          label="Oven temperature"
+          value={draft.bakeTempC ? tempFromC(draft.bakeTempC, unit) : 0}
+          suffix={tempSuffix(unit)}
+          onChange={(value) => patch({ bakeTempC: Math.round(tempToC(Math.max(0, value), unit)) })}
+          hint={`From the recipe; shown in ${tempSuffix(unit)}.`}
+        />
+      </div>
 
       <div className="field">
         <span className="field-label">Flour blend</span>

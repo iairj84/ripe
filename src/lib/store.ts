@@ -44,6 +44,7 @@ export function seedData(): AppData {
     recipes: clonePackRecipes(),
     bakes: [],
     notifications: false,
+    tempUnit: 'c',
     packVersion: PACK_VERSION,
     removedPackRecipes: [],
   };
@@ -88,9 +89,12 @@ function normalize(data: Partial<AppData>): AppData {
   const packById = new Map(PACK_RECIPES.map((recipe) => [recipe.id, recipe]));
   const packByName = new Map(PACK_RECIPES.map((recipe) => [recipe.name.trim().toLowerCase(), recipe]));
   const filled = recipes.map((recipe) => {
-    if (recipe.bakeMinutes !== undefined) return recipe;
     const source = packById.get(recipe.id) ?? packByName.get(recipe.name.trim().toLowerCase());
-    return source?.bakeMinutes !== undefined ? { ...recipe, bakeMinutes: source.bakeMinutes } : recipe;
+    if (!source) return recipe;
+    const next = { ...recipe };
+    if (next.bakeMinutes === undefined && source.bakeMinutes !== undefined) next.bakeMinutes = source.bakeMinutes;
+    if (next.bakeTempC === undefined && source.bakeTempC !== undefined) next.bakeTempC = source.bakeTempC;
+    return next;
   });
 
   return {
@@ -105,6 +109,7 @@ function normalize(data: Partial<AppData>): AppData {
     recipes: [...filled, ...merged],
     bakes: Array.isArray(data.bakes) ? data.bakes : [],
     notifications: Boolean(data.notifications),
+    tempUnit: data.tempUnit === 'f' ? 'f' : 'c',
     packVersion: Math.max(data.packVersion ?? 0, PACK_VERSION),
     removedPackRecipes: removedPack,
   };

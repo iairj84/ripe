@@ -3,6 +3,9 @@ export type FeedingKind = 'regular' | 'peak' | 'refresh';
 /** Where the jar is kept. The feeding rhythm and the reminder wording follow it. */
 export type StarterStorage = 'counter' | 'fridge';
 
+/** A display preference only: every temperature is stored in Celsius. */
+export type TempUnit = 'c' | 'f';
+
 /** A jar you keep the starter in, weighed empty so the scale can tell you how much starter is inside. */
 export interface Jar {
   id: string;
@@ -71,6 +74,8 @@ export interface Recipe {
   createdAt: string;
   /** Minutes in the oven, so the planner does not have to guess 45. */
   bakeMinutes?: number;
+  /** Oven temperature in Celsius; shown in the unit picked in settings. */
+  bakeTempC?: number;
 }
 
 export interface BakeStep {
@@ -105,6 +110,8 @@ export interface AppData {
   packVersion?: number;
   /** Pack recipes the user deleted, so an upgrade does not bring them back. */
   removedPackRecipes?: string[];
+  /** Celsius or Fahrenheit, for every temperature the app shows. */
+  tempUnit?: TempUnit;
 }
 
 export type Tab = 'home' | 'feed' | 'bake' | 'recipes' | 'calc';

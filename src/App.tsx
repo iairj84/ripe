@@ -333,7 +333,12 @@ export default function App() {
         {tab === 'recipes' && (
           <Recipes data={data} onSave={saveRecipe} onDelete={removeRecipe} onBake={bakeRecipe} />
         )}
-        {tab === 'calc' && <Calculators data={data} />}
+        {tab === 'calc' && (
+          <Calculators
+            data={data}
+            onTempUnit={(next) => setData((current) => ({ ...current, tempUnit: next }))}
+          />
+        )}
       </main>
 
       <nav className="tabbar" aria-label="Sections">
@@ -502,6 +507,21 @@ export default function App() {
           multiline
           rows={2}
         />
+        <div className="divider" />
+        <div className="field">
+          <span className="field-label">Temperature</span>
+          <Segmented
+            value={data.tempUnit ?? 'c'}
+            onChange={(next) => setData((current) => ({ ...current, tempUnit: next }))}
+            options={[
+              { value: 'c', label: 'Celsius' },
+              { value: 'f', label: 'Fahrenheit' },
+            ]}
+          />
+          <span className="field-hint">
+            Used by recipes, the planner and the calculators — and remembered, so you set it once.
+          </span>
+        </div>
         <div className="divider" />
         <Toggle
           label="Reminders"

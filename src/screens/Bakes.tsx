@@ -4,6 +4,7 @@ import { Empty, Icon, NumField, Sheet, Stars, TextField, Toggle, type IconName }
 import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
 import { authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
 import { grams } from '../lib/calc';
+import { formatTemp, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { makeBake } from '../lib/store';
 import { HOUR, dayLabel, duration, fromLocalInput, relative, timeOfDay, toLocalInput } from '../lib/time';
 
@@ -60,7 +61,9 @@ export function Bakes({
   const [planStartTouched, setPlanStartTouched] = useState(false);
   const [planRetard, setPlanRetard] = useState(12);
   const [planOvenMinutes, setPlanOvenMinutes] = useState(45);
+  const [planOvenTempC, setPlanOvenTempC] = useState(0);
   const [planLead, setPlanLead] = useState(5);
+  const unit = data.tempUnit ?? 'c';
   const [planRemind, setPlanRemind] = useState(notificationsOn);
 
   useEffect(() => {
@@ -85,6 +88,7 @@ export function Bakes({
     setPlanStart(planStartForLead(5));
     setPlanStartTouched(false);
     setPlanOvenMinutes(first?.bakeMinutes ?? 45);
+    setPlanOvenTempC(first?.bakeTempC ?? 0);
     setPlanLead(5);
     setPlanRemind(notificationsOn);
     setPlanOpen(true);
@@ -94,6 +98,7 @@ export function Bakes({
     setPlanRecipeId(next.id);
     setPlanRetard(retardDefault(next));
     setPlanOvenMinutes(next.bakeMinutes ?? 45);
+    setPlanOvenTempC(next.bakeTempC ?? 0);
   };
 
   const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -346,6 +351,14 @@ export function Bakes({
           />
         </div>
 
+        <NumField
+          label="Oven temperature"
+          value={planOvenTempC ? tempFromC(planOvenTempC, unit) : 0}
+          suffix={tempSuffix(unit)}
+          onChange={(value) => setPlanOvenTempC(Math.round(tempToC(Math.max(0, value), unit)))}
+          hint="From the recipe. Change it here and the plan shows your unit."
+        />
+
         {planRecipe && hasRetardStep(planRecipe) ? (
           <NumField
             label="Cold retard"
@@ -404,21 +417,27 @@ export function Bakes({
             </div>
 
             <div className="list card">
-              {plan.rows.map((row) => (
+              {plan.rows.map((row) => {
+                const detail =
+                  row.kind === 'oven' && planOvenTempC > 0
+                    ? `${row.detail} at ${formatTemp(planOvenTempC, unit)}`
+                    : row.detail;
+                return (
                 <div className="row" key={row.id}>
                   <span className={`row-icon ${PLAN_ICON_TONE[row.kind]}`}>
                     <Icon name={PLAN_ICON[row.kind]} size={17} />
                   </span>
                   <div className="row-main">
                     <span className="row-title">{row.label}</span>
-                    {row.detail && <span className="row-sub">{row.detail}</span>}
+                    {detail && <span className="row-sub">{detail}</span>}
                   </div>
                   <div className="row-right">
                     <span className="row-time">{timeOfDay(new Date(row.at))}</span>
                     <span className="row-when">{dayLabel(new Date(row.at).toISOString())}</span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {plan.startInPast && (

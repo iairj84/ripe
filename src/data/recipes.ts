@@ -45,6 +45,7 @@ function packRecipe(
     steps: steps(slug, input.steps),
     notes: input.notes,
     bakeMinutes: input.bakeMinutes,
+    bakeTempC: input.bakeTempC,
   };
 }
 
@@ -63,6 +64,7 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'The house loaf. One overnight retard and it bakes before work.',
     bakeMinutes: 45,
+    bakeTempC: 250,
     steps: [
       ['Autolyse', 0, 'Flour and water only. Rest, covered.'],
       ['Add starter & salt', 45, 'Squish through until smooth.'],
@@ -91,6 +93,7 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'Sticky. Wet hands beat flour.',
     bakeMinutes: 44,
+    bakeTempC: 250,
     steps: [
       ['Autolyse', 0, 'Hold back 50 g of the water.'],
       ['Add levain', 60, 'Mix, then rest 20 min.'],
@@ -118,6 +121,7 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'Kids’ toast loaf. Soft crumb for three days. Baked in a 900 g tin.',
     bakeMinutes: 40,
+    bakeTempC: 200,
     steps: [
       ['Mix everything', 0, 'No autolyse needed with whole wheat.'],
       ['Bulk', 60, 'Covered, warm spot.'],
@@ -139,6 +143,7 @@ export const PACK_RECIPES: Recipe[] = [
     flourBlend: [{ name: 'Bread flour', percent: 100 }],
     notes: 'Olive oil, flaky salt, rosemary. Bakes in a tray.',
     bakeMinutes: 22,
+    bakeTempC: 230,
     steps: [
       ['Mix', 0, 'Shaggy is fine.'],
       ['Fold 1', 45, ''],
@@ -161,6 +166,7 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       'Four 220 g balls. A day in the fridge makes them easier to open; bake at 250°C on a preheated steel or in a very hot oven.',
     bakeMinutes: 7,
+    bakeTempC: 250,
     steps: [
       ['Mix', 0, 'Everything together, then rest.'],
       ['Fold 1', 30, ''],
@@ -187,6 +193,7 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       'Three 330 g baguettes, same day. 250°C with steam for 12 min, then 230°C for 10–12 min. Shape gently or the crumb goes tight.',
     bakeMinutes: 24,
+    bakeTempC: 250,
     steps: [
       ['Autolyse', 0, 'Flour and water only, 30 min.'],
       ['Add levain & salt', 40, 'Mix until it comes together.'],
@@ -215,6 +222,7 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       '80% rye in a loaf tin. Dense, sour and keeps for a week. 200°C for 50 min; cool completely before slicing or it gums up.',
     bakeMinutes: 50,
+    bakeTempC: 200,
     steps: [
       ['Mix', 0, 'Rye is sticky — mix with a wet hand.'],
       ['Bulk', 60, 'Covered, no folds needed.'],
@@ -236,6 +244,7 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       'The levain here is the discard itself — 200 g straight from the jar. Add a splash of olive oil and flaky salt on top. 180°C, 18–22 min, until the edges brown.',
     bakeMinutes: 20,
+    bakeTempC: 180,
     steps: [
       ['Mix', 0, 'Discard, flour, salt and a glug of oil.'],
       ['Rest', 30, ''],

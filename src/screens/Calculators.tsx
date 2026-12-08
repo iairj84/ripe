@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import type { AppData } from '../types';
+import type { AppData, TempUnit } from '../types';
 import { NumField, Segmented } from '../components/ui';
+import { formatTemp, formatTempRange, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import {
-  cToF,
   calcDough,
   calcFeed,
-  fToC,
   fermentTiming,
   grams,
   hydrationOf,
@@ -25,8 +24,9 @@ const RATIOS: [number, number, number][] = [
   [1, 10, 10],
 ];
 
-export function Calculators({ data }: { data: AppData }) {
+export function Calculators({ data, onTempUnit }: { data: AppData; onTempUnit: (unit: TempUnit) => void }) {
   const [mode, setMode] = useState<Mode>('dough');
+  const unit: TempUnit = data.tempUnit ?? 'c';
 
   return (
     <div className="screen">
@@ -42,7 +42,7 @@ export function Calculators({ data }: { data: AppData }) {
       />
 
       <div hidden={mode !== 'dough'}>
-        <DoughCalc />
+        <DoughCalc unit={unit} />
       </div>
       <div hidden={mode !== 'feed'}>
         <FeedCalc currentWeight={data.starter.weight} />
@@ -51,13 +51,13 @@ export function Calculators({ data }: { data: AppData }) {
         <HydrationCalc />
       </div>
       <div hidden={mode !== 'timing'}>
-        <TimingCalc />
+        <TimingCalc unit={unit} onUnit={onTempUnit} />
       </div>
     </div>
   );
 }
 
-function DoughCalc() {
+function DoughCalc({ unit }: { unit: TempUnit }) {
   const [target, setTarget] = useState(900);
   const [hydration, setHydration] = useState(75);
   const [starterPercent, setStarterPercent] = useState(20);
@@ -146,7 +146,7 @@ function DoughCalc() {
           </div>
         </div>
         <p className="hint-line">
-          Ripens in 4–6 h at 24–26°C. Use it when domed and just past its peak.
+          Ripens in 4–6 h at {formatTempRange(24, 26, unit)}. Use it when domed and just past its peak.
         </p>
       </div>
     </div>
@@ -302,11 +302,10 @@ function HydrationCalc() {
 
 const TEMP_ROWS = [4, 18, 21, 24, 27, 30];
 
-function TimingCalc() {
-  const [unit, setUnit] = useState<'c' | 'f'>('c');
-  const [value, setValue] = useState(24);
+function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit) => void }) {
+  // The value is kept in Celsius, so flipping the unit converts the reading instead of relabelling it.
+  const [tempC, setTempC] = useState(24);
 
-  const tempC = unit === 'c' ? value : fToC(value);
   const bulk = fermentTiming({ tempC, referenceHours: 4.5 });
   const levain = fermentTiming({ tempC, referenceHours: 5 });
 
@@ -314,19 +313,23 @@ function TimingCalc() {
     <div className="stack">
       <Segmented
         value={unit}
-        onChange={setUnit}
+        onChange={onUnit}
         options={[
           { value: 'c', label: 'Celsius' },
           { value: 'f', label: 'Fahrenheit' },
         ]}
       />
 
-      <NumField label="Dough temperature" value={value} suffix={unit === 'c' ? '°C' : '°F'} onChange={setValue} />
+      <NumField
+        label="Dough temperature"
+        value={tempFromC(tempC, unit)}
+        suffix={tempSuffix(unit)}
+        onChange={(value) => setTempC(tempToC(value, unit))}
+        hint="The unit is remembered across the app."
+      />
 
       <div className="result-card">
-        <h3>
-          {round(tempC, 0)} °C · {round(cToF(tempC), 0)} °F
-        </h3>
+        <h3>{formatTemp(tempC, unit)}</h3>
         <p className="big-result">{duration(bulk.hours * 3_600_000)}</p>
         <p className="note">Bulk ferment, from mixing to shaping, at this dough temperature.</p>
         <div className="summary-box">
@@ -335,7 +338,7 @@ function TimingCalc() {
             <span className="result-val">{duration(levain.hours * 3_600_000)}</span>
           </div>
           <div className="result-row">
-            <span className="result-key">Speed vs 24 °C</span>
+            <span className="result-key">Speed vs {formatTemp(24, unit)}</span>
             <span className="result-val">{round(bulk.factor, 2)}×</span>
           </div>
         </div>
@@ -346,16 +349,15 @@ function TimingCalc() {
         <div className="summary-box">
           {TEMP_ROWS.map((row) => (
             <div className="result-row" key={row}>
-              <span className="result-key">
-                {row} °C · {round(cToF(row), 0)} °F
-              </span>
+              <span className="result-key">{formatTemp(row, unit)}</span>
               <span className="result-val">{duration(fermentTiming({ tempC: row }).hours * 3_600_000)}</span>
             </div>
           ))}
         </div>
         <p className="hint-line">
-          Rule of thumb: fermentation roughly doubles in speed for each 10 °C, so the same dough is about twice as
-          fast at 28 °C as at 18 °C. Your starter, flour and shaping set the real clock.
+          Rule of thumb: fermentation roughly doubles in speed for each {unit === 'f' ? '18 °F' : '10 °C'}, so the same
+          dough is about twice as fast at {formatTemp(28, unit)} as at {formatTemp(18, unit)}. Your starter, flour and
+          shaping set the real clock.
         </p>
       </div>
     </div>
