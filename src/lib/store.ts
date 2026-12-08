@@ -1,6 +1,6 @@
 import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, StarterStorage } from '../types';
 import { HOUR } from './time';
-import { PACK_VERSION, clonePackRecipes } from '../data/recipes';
+import { PACK_RECIPES, PACK_VERSION, clonePackRecipes } from '../data/recipes';
 
 const KEY = 'levain.v1';
 
@@ -83,6 +83,16 @@ function normalize(data: Partial<AppData>): AppData {
         )
       : [];
 
+  // Recipes saved before a field existed pick up the pack's value once; anything
+  // the user has set is left alone.
+  const packById = new Map(PACK_RECIPES.map((recipe) => [recipe.id, recipe]));
+  const packByName = new Map(PACK_RECIPES.map((recipe) => [recipe.name.trim().toLowerCase(), recipe]));
+  const filled = recipes.map((recipe) => {
+    if (recipe.bakeMinutes !== undefined) return recipe;
+    const source = packById.get(recipe.id) ?? packByName.get(recipe.name.trim().toLowerCase());
+    return source?.bakeMinutes !== undefined ? { ...recipe, bakeMinutes: source.bakeMinutes } : recipe;
+  });
+
   return {
     starter,
     jars,
@@ -92,7 +102,7 @@ function normalize(data: Partial<AppData>): AppData {
       storage: (feeding.storage === 'fridge' || feeding.storage === 'counter' ? feeding.storage : starter.storage) ??
         'counter',
     })),
-    recipes: [...recipes, ...merged],
+    recipes: [...filled, ...merged],
     bakes: Array.isArray(data.bakes) ? data.bakes : [],
     notifications: Boolean(data.notifications),
     packVersion: Math.max(data.packVersion ?? 0, PACK_VERSION),

@@ -84,7 +84,7 @@ export function Bakes({
     setPlanRetard(first ? retardDefault(first) : 0);
     setPlanStart(planStartForLead(5));
     setPlanStartTouched(false);
-    setPlanOvenMinutes(45);
+    setPlanOvenMinutes(first?.bakeMinutes ?? 45);
     setPlanLead(5);
     setPlanRemind(notificationsOn);
     setPlanOpen(true);
@@ -93,6 +93,7 @@ export function Bakes({
   const pickPlanRecipe = (next: Recipe) => {
     setPlanRecipeId(next.id);
     setPlanRetard(retardDefault(next));
+    setPlanOvenMinutes(next.bakeMinutes ?? 45);
   };
 
   const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -341,6 +342,7 @@ export function Bakes({
             value={planOvenMinutes}
             suffix="min"
             onChange={(value) => setPlanOvenMinutes(Math.max(0, value))}
+            hint="From the recipe; adjust for your oven."
           />
         </div>
 

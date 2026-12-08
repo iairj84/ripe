@@ -69,6 +69,8 @@ export interface Recipe {
   steps: RecipeStep[];
   notes: string;
   createdAt: string;
+  /** Minutes in the oven, so the planner does not have to guess 45. */
+  bakeMinutes?: number;
 }
 
 export interface BakeStep {

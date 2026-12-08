@@ -26,6 +26,10 @@ export function emptyRecipe(): Recipe {
   };
 }
 
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
 function offsetLabel(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -108,7 +112,9 @@ export function Recipes({
                 <span className="mini-tag">{entry.starterPercent}% starter</span>
                 <span className="mini-tag">{entry.flourTotal} g flour</span>
               </div>
-              <p className="note">{entry.steps.length} steps · {entry.flourBlend.length} flours</p>
+              <p className="note">
+                {plural(entry.steps.length, 'step')} · {plural(entry.flourBlend.length, 'flour')}
+              </p>
             </button>
           ))}
         </div>
@@ -151,6 +157,12 @@ export function Recipes({
                 <span className="result-key">Salt</span>
                 <span className="result-val">{Math.round((recipe.flourTotal * recipe.saltPercent) / 100)} g</span>
               </div>
+              {recipe.bakeMinutes ? (
+                <div className="result-row">
+                  <span className="result-key">In the oven</span>
+                  <span className="result-val">{recipe.bakeMinutes} min</span>
+                </div>
+              ) : null}
               <div className="result-row is-strong">
                 <span className="result-key">Dough</span>
                 <span className="result-val">
@@ -307,7 +319,13 @@ function RecipeEditor({
             type="button"
             className="btn btn-primary"
             disabled={!canSave}
-            onClick={() => onSave({ ...draft, name: draft.name.trim() })}
+            onClick={() =>
+              onSave({
+                ...draft,
+                name: draft.name.trim(),
+                bakeMinutes: draft.bakeMinutes && draft.bakeMinutes > 0 ? draft.bakeMinutes : undefined,
+              })
+            }
           >
             <Icon name="check" size={17} /> Save
           </button>
@@ -326,14 +344,22 @@ function RecipeEditor({
           suffix="%"
           onChange={(starterPercent) => patch({ starterPercent })}
         />
-        <NumField
-          label="Salt"
-          value={draft.saltPercent}
-          suffix="%"
-          step={0.1}
-          onChange={(saltPercent) => patch({ saltPercent })}
-        />
-      </div>
+                  <NumField
+            label="Salt"
+            value={draft.saltPercent}
+            suffix="%"
+            step={0.1}
+            onChange={(saltPercent) => patch({ saltPercent })}
+          />
+        </div>
+
+      <NumField
+        label="In the oven"
+        value={draft.bakeMinutes ?? 0}
+        suffix="min"
+        onChange={(value) => patch({ bakeMinutes: Math.max(0, value) })}
+        hint="Used by the planner and the recipe card. Leave 0 to assume 45 min."
+      />
 
       <div className="field">
         <span className="field-label">Flour blend</span>
