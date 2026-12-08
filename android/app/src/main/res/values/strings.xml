@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Levain</string>
+    <string name="title_activity_main">Levain</string>
+    <string name="package_name">com.levain.sourdough</string>
+    <string name="custom_url_scheme">com.levain.sourdough</string>
+</resources>

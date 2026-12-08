@@ -1,0 +1,473 @@
+import { useEffect, useState } from 'react';
+import type { AppData, Recipe, RecipeStep } from '../types';
+import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
+import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
+import { uid } from '../lib/store';
+import { nowIso } from '../lib/time';
+
+function newStep(minutes = 0): RecipeStep {
+  return { id: uid('step'), label: '', minutes, note: '' };
+}
+
+export function emptyRecipe(): Recipe {
+  return {
+    id: uid('recipe'),
+    name: '',
+    style: 'Sourdough',
+    hydration: 75,
+    starterPercent: 20,
+    saltPercent: 2,
+    flourTotal: 500,
+    levainHydration: 100,
+    flourBlend: [{ name: 'Bread flour', percent: 100 }],
+    steps: [newStep(0)],
+    notes: '',
+    createdAt: nowIso(),
+  };
+}
+
+function offsetLabel(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `+${rest} min`;
+  if (rest === 0) return `+${hours} h`;
+  return `+${hours} h ${rest} min`;
+}
+
+export function Recipes({
+  data,
+  onSave,
+  onDelete,
+  onBake,
+}: {
+  data: AppData;
+  onSave: (recipe: Recipe) => void;
+  onDelete: (id: string) => void;
+  onBake: (recipe: Recipe) => void;
+}) {
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editing, setEditing] = useState<Recipe | null>(null);
+
+  const recipe = data.recipes.find((entry) => entry.id === detailId) ?? null;
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState('');
+
+  const runImport = async () => {
+    setImportBusy(true);
+    setImportError('');
+    try {
+      const imported = await importRecipeFromUrl(importUrl);
+      setEditing(recipeFromImported(imported));
+      setImportOpen(false);
+      setEditorOpen(true);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'Could not read that page.');
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const openNew = () => {
+    setEditing(emptyRecipe());
+    setEditorOpen(true);
+  };
+
+  const openEdit = (target: Recipe) => {
+    setEditing({ ...target, flourBlend: target.flourBlend.map((row) => ({ ...row })), steps: target.steps.map((row) => ({ ...row })) });
+    setEditorOpen(true);
+    setDetailId(null);
+  };
+
+  return (
+    <div className="screen">
+      <div className="btn-row">
+        <button type="button" className="btn btn-primary" onClick={openNew}>
+          <Icon name="plus" size={18} /> New recipe
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setImportOpen(true)}>
+          <Icon name="link" size={17} /> Import
+        </button>
+      </div>
+
+      {data.recipes.length === 0 ? (
+        <Empty icon="book" title="No recipes yet" text="Keep your formulas here — flour, hydration, salt and the schedule." />
+      ) : (
+        <div className="stack-tight">
+          {data.recipes.map((entry) => (
+            <button type="button" className="bake-card" key={entry.id} onClick={() => setDetailId(entry.id)}>
+              <div className="bake-top">
+                <span className="recipe-name">{entry.name}</span>
+                <span className="recipe-style">{entry.style}</span>
+              </div>
+              <div className="recipe-chips">
+                <span className="mini-tag">{entry.hydration}% hydration</span>
+                <span className="mini-tag">{entry.starterPercent}% starter</span>
+                <span className="mini-tag">{entry.flourTotal} g flour</span>
+              </div>
+              <p className="note">{entry.steps.length} steps · {entry.flourBlend.length} flours</p>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Sheet
+        open={recipe !== null}
+        onClose={() => setDetailId(null)}
+        title={recipe?.name ?? 'Recipe'}
+        subtitle={recipe ? `${recipe.style} · ${recipe.hydration}% hydration` : undefined}
+        footer={
+          recipe && (
+            <div className="sheet-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => openEdit(recipe)}>
+                <Icon name="edit" size={16} /> Edit
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => onBake(recipe)}>
+                <Icon name="bread" size={17} /> Bake this
+              </button>
+            </div>
+          )
+        }
+      >
+        {recipe && (
+          <div className="stack">
+            <div className="summary-box">
+              <div className="result-row">
+                <span className="result-key">Flour</span>
+                <span className="result-val">{Math.round(recipe.flourTotal)} g</span>
+              </div>
+              <div className="result-row">
+                <span className="result-key">Water</span>
+                <span className="result-val">{Math.round((recipe.flourTotal * recipe.hydration) / 100)} g</span>
+              </div>
+              <div className="result-row">
+                <span className="result-key">Starter</span>
+                <span className="result-val">{Math.round((recipe.flourTotal * recipe.starterPercent) / 100)} g</span>
+              </div>
+              <div className="result-row">
+                <span className="result-key">Salt</span>
+                <span className="result-val">{Math.round((recipe.flourTotal * recipe.saltPercent) / 100)} g</span>
+              </div>
+              <div className="result-row is-strong">
+                <span className="result-key">Dough</span>
+                <span className="result-val">
+                  {Math.round(
+                    recipe.flourTotal +
+                      (recipe.flourTotal * recipe.hydration) / 100 +
+                      (recipe.flourTotal * recipe.starterPercent) / 100 +
+                      (recipe.flourTotal * recipe.saltPercent) / 100,
+                  )}{' '}
+                  g
+                </span>
+              </div>
+            </div>
+
+            <div className="result-card">
+              <h3>Flour blend</h3>
+              <div className="blend">
+                {recipe.flourBlend.map((row, index) => (
+                  <div key={`${row.name}-${index}`}>
+                    <div className="blend-row">
+                      <span>{row.name || 'Flour'}</span>
+                      <span className="result-val">
+                        {Math.round((recipe.flourTotal * row.percent) / 100)} g · {row.percent}%
+                      </span>
+                    </div>
+                    <div className="blend-bar">
+                      <div className="blend-fill" style={{ width: `${Math.min(100, row.percent)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="result-card">
+              <h3>Schedule</h3>
+              <div className="steps">
+                {recipe.steps.map((step) => (
+                  <div className="step static" key={step.id}>
+                    <span className="step-index">{step.minutes >= 0 ? offsetLabel(step.minutes) : ''}</span>
+                    <span className="step-main">
+                      <span className="step-label">{step.label || 'Untitled step'}</span>
+                      {step.note && <span className="step-note">{step.note}</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {recipe.notes && (
+              <div className="result-card">
+                <h3>Notes</h3>
+                <p className="note">{recipe.notes}</p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="link-btn delete-link"
+              onClick={() => {
+                onDelete(recipe.id);
+                setDetailId(null);
+              }}
+            >
+              <Icon name="trash" size={14} /> Delete recipe
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import a recipe"
+        subtitle="Paste a link — we read the recipe the page publishes"
+        footer={
+          <div className="sheet-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setImportOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={importBusy || importUrl.trim().length < 4}
+              onClick={() => void runImport()}
+            >
+              {importBusy ? (
+                'Reading…'
+              ) : (
+                <>
+                  <Icon name="link" size={16} /> Fetch
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        <TextField label="Recipe link" value={importUrl} onChange={setImportUrl} placeholder="https://…" />
+        <p className="hint-line">
+          Most bakery and food blogs publish their recipe as structured data, which is what this reads. Flour, water,
+          salt and starter amounts are filled in from the ingredient list, and step timings are taken from the text
+          where they are spelled out — check them before you bake.
+        </p>
+        {importError && <p className="error-line">{importError}</p>}
+      </Sheet>
+
+      {editing && (
+        <RecipeEditor
+          open={editorOpen}
+          initial={editing}
+          onClose={() => setEditorOpen(false)}
+          onSave={(saved) => {
+            onSave(saved);
+            setEditorOpen(false);
+            setDetailId(saved.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function RecipeEditor({
+  open,
+  initial,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  initial: Recipe;
+  onClose: () => void;
+  onSave: (recipe: Recipe) => void;
+}) {
+  const [draft, setDraft] = useState<Recipe>(initial);
+
+  useEffect(() => {
+    if (open) setDraft(initial);
+  }, [open, initial]);
+
+  const patch = (change: Partial<Recipe>) => setDraft((current) => ({ ...current, ...change }));
+
+  const canSave = draft.name.trim().length > 0;
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={initial.name ? 'Edit recipe' : 'New recipe'}
+      footer={
+        <div className="sheet-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!canSave}
+            onClick={() => onSave({ ...draft, name: draft.name.trim() })}
+          >
+            <Icon name="check" size={17} /> Save
+          </button>
+        </div>
+      }
+    >
+      <TextField label="Name" value={draft.name} onChange={(name) => patch({ name })} placeholder="Sunday country loaf" />
+      <TextField label="Style" value={draft.style} onChange={(style) => patch({ style })} placeholder="Sourdough" />
+
+      <div className="grid-2">
+        <NumField label="Flour" value={draft.flourTotal} suffix="g" onChange={(flourTotal) => patch({ flourTotal })} />
+        <NumField label="Hydration" value={draft.hydration} suffix="%" onChange={(hydration) => patch({ hydration })} />
+        <NumField
+          label="Starter"
+          value={draft.starterPercent}
+          suffix="%"
+          onChange={(starterPercent) => patch({ starterPercent })}
+        />
+        <NumField
+          label="Salt"
+          value={draft.saltPercent}
+          suffix="%"
+          step={0.1}
+          onChange={(saltPercent) => patch({ saltPercent })}
+        />
+      </div>
+
+      <div className="field">
+        <span className="field-label">Flour blend</span>
+        {draft.flourBlend.map((row, index) => (
+          <div className="editor-row" key={index}>
+            <input
+              className="field-input"
+              value={row.name}
+              placeholder="Flour"
+              onChange={(event) => {
+                const next = draft.flourBlend.slice();
+                next[index] = { ...row, name: event.target.value };
+                patch({ flourBlend: next });
+              }}
+            />
+            <input
+              className="field-input narrow"
+              type="number"
+              value={row.percent}
+              onChange={(event) => {
+                const next = draft.flourBlend.slice();
+                next[index] = { ...row, percent: Number(event.target.value) || 0 };
+                patch({ flourBlend: next });
+              }}
+            />
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Remove flour"
+              onClick={() => patch({ flourBlend: draft.flourBlend.filter((_, i) => i !== index) })}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => patch({ flourBlend: [...draft.flourBlend, { name: '', percent: 0 }] })}
+        >
+          <Icon name="plus" size={14} /> Add flour
+        </button>
+      </div>
+
+      <div className="field">
+        <span className="field-label">Steps (minutes from the start)</span>
+        {draft.steps.map((step, index) => (
+          <div className="editor-step" key={step.id}>
+            <div className="editor-row">
+              <input
+                className="field-input"
+                value={step.label}
+                placeholder="Autolyse"
+                onChange={(event) => {
+                  const next = draft.steps.slice();
+                  next[index] = { ...step, label: event.target.value };
+                  patch({ steps: next });
+                }}
+              />
+              <input
+                className="field-input narrow"
+                type="number"
+                value={step.minutes}
+                onChange={(event) => {
+                  const next = draft.steps.slice();
+                  next[index] = { ...step, minutes: Number(event.target.value) || 0 };
+                  patch({ steps: next });
+                }}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Remove step"
+                onClick={() => patch({ steps: draft.steps.filter((_, i) => i !== index) })}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+            <input
+              className="field-input"
+              value={step.note}
+              placeholder="Optional note"
+              onChange={(event) => {
+                const next = draft.steps.slice();
+                next[index] = { ...step, note: event.target.value };
+                patch({ steps: next });
+              }}
+            />
+            <div className="editor-row">
+              <label className="mini-field">
+                <span>Repeat</span>
+                <input
+                  className="field-input narrow"
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={step.repeat ?? 1}
+                  onChange={(event) => {
+                    const next = draft.steps.slice();
+                    next[index] = { ...step, repeat: Math.max(1, Number(event.target.value) || 1) };
+                    patch({ steps: next });
+                  }}
+                />
+              </label>
+              <label className="mini-field">
+                <span>Every (min)</span>
+                <input
+                  className="field-input narrow"
+                  type="number"
+                  min={1}
+                  value={step.everyMinutes ?? 30}
+                  onChange={(event) => {
+                    const next = draft.steps.slice();
+                    next[index] = { ...step, everyMinutes: Math.max(1, Number(event.target.value) || 30) };
+                    patch({ steps: next });
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        ))}
+        <button type="button" className="link-btn" onClick={() => patch({ steps: [...draft.steps, newStep(0)] })}>
+          <Icon name="plus" size={14} /> Add step
+        </button>
+      </div>
+
+      <TextField
+        label="Notes"
+        value={draft.notes}
+        onChange={(notes) => patch({ notes })}
+        placeholder="What worked, what to change"
+        multiline
+        rows={3}
+      />
+    </Sheet>
+  );
+}

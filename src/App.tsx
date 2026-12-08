@@ -1,0 +1,507 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import type { AppData, Bake, Feeding, Jar, Recipe, Starter, Tab } from './types';
+import { Home } from './screens/Home';
+import { FeedLog } from './screens/FeedLog';
+import { Bakes } from './screens/Bakes';
+import { Recipes } from './screens/Recipes';
+import { Calculators } from './screens/Calculators';
+import { Icon, NumField, Segmented, Sheet, TextField, Toggle, type IconName } from './components/ui';
+import { loadData, makeBake, saveData, uid } from './lib/store';
+import { activeIntervalHours, feedReminderBody, intervalLabel, ratioOf } from './lib/derive';
+import { closeTopSheet } from './lib/backstack';
+import { HOUR, nowIso } from './lib/time';
+import {
+  isNative,
+  notifyStatus,
+  requestNotifyPermission,
+  syncReminders,
+  type NotifyItem,
+  type NotifyStatus,
+} from './lib/notify';
+
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'home', label: 'Starter', icon: 'home' },
+  { id: 'feed', label: 'Feeds', icon: 'jar' },
+  { id: 'bake', label: 'Bakes', icon: 'bread' },
+  { id: 'recipes', label: 'Recipes', icon: 'book' },
+  { id: 'calc', label: 'Calc', icon: 'calc' },
+];
+
+const TITLES: Record<Tab, string> = {
+  home: 'The kitchen',
+  feed: 'Feedings',
+  bake: 'Bake log',
+  recipes: 'Recipes',
+  calc: 'Calculators',
+};
+
+export default function App() {
+  const [data, setData] = useState<AppData>(() => loadData());
+  const [tab, setTab] = useState<Tab>('home');
+  const [now, setNow] = useState(() => Date.now());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [permission, setPermission] = useState<NotifyStatus>('default');
+
+  const tabRef = useRef(tab);
+
+  useEffect(() => saveData(data), [data]);
+
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
+
+  // Android back: close an open sheet, then return to the starter, and only then exit.
+  useEffect(() => {
+    if (!isNative()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    let cancelled = false;
+    void CapacitorApp.addListener('backButton', () => {
+      if (closeTopSheet()) return;
+      if (tabRef.current !== 'home') {
+        setTab('home');
+        return;
+      }
+      void CapacitorApp.exitApp();
+    }).then((listener) => {
+      if (cancelled) void listener.remove();
+      else handle = listener;
+    });
+    return () => {
+      cancelled = true;
+      void handle?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 20_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    if (settingsOpen) void notifyStatus().then(setPermission);
+  }, [settingsOpen]);
+
+  const reminderItems = useMemo<NotifyItem[]>(() => {
+    const items: NotifyItem[] = [];
+    if (data.starter.lastFedAt) {
+      items.push({
+        id: 'next-feed',
+        title: `Feed ${data.starter.name}`,
+        body: feedReminderBody(data),
+        at: new Date(data.starter.lastFedAt).getTime() + activeIntervalHours(data.starter) * HOUR,
+      });
+    }
+    for (const bake of data.bakes) {
+      if (!bake.remind) continue;
+      for (const step of bake.steps) {
+        if (step.done) continue;
+        items.push({
+          id: `bake-${bake.id}-${step.id}`,
+          title: step.label,
+          body: bake.title,
+          at: new Date(step.at).getTime(),
+        });
+      }
+    }
+    return items.filter((item) => item.at > Date.now() - 2 * HOUR);
+  }, [
+    data.starter.lastFedAt,
+    data.starter.intervalHours,
+    data.starter.fridgeIntervalHours,
+    data.starter.storage,
+    data.starter.name,
+    data.bakes,
+    data.feedings,
+  ]);
+
+  useEffect(() => {
+    void syncReminders(reminderItems, data.notifications);
+  }, [reminderItems, data.notifications]);
+
+  const logFeed = (input: Omit<Feeding, 'id'>) => {
+    const feeding: Feeding = { ...input, id: uid('feed') };
+    setData((current) => {
+      const previousLast = current.starter.lastFedAt ? new Date(current.starter.lastFedAt).getTime() : 0;
+      const fedAt = new Date(feeding.at).getTime();
+      return {
+        ...current,
+        feedings: [feeding, ...current.feedings],
+        starter: {
+          ...current.starter,
+          weight: feeding.newWeight,
+          lastFedAt: fedAt >= previousLast ? feeding.at : current.starter.lastFedAt,
+          // Logging a feed is also how the jar changes address.
+          storage: feeding.storage ?? current.starter.storage,
+          storageSince:
+            feeding.storage && feeding.storage !== current.starter.storage
+              ? feeding.at
+              : current.starter.storageSince,
+        },
+      };
+    });
+    setToast(`Fed — ${Math.round(feeding.newWeight)} g at ${ratioOf(feeding)}`);
+  };
+
+  const removeFeeding = (id: string) => {
+    setData((current) => ({ ...current, feedings: current.feedings.filter((feeding) => feeding.id !== id) }));
+    setToast('Feed deleted');
+  };
+
+  const saveRecipe = (recipe: Recipe) => {
+    setData((current) => {
+      const exists = current.recipes.some((entry) => entry.id === recipe.id);
+      return {
+        ...current,
+        recipes: exists
+          ? current.recipes.map((entry) => (entry.id === recipe.id ? recipe : entry))
+          : [recipe, ...current.recipes],
+      };
+    });
+    setToast('Recipe saved');
+  };
+
+  const removeRecipe = (id: string) => {
+    setData((current) => ({ ...current, recipes: current.recipes.filter((recipe) => recipe.id !== id) }));
+    setToast('Recipe deleted');
+  };
+
+  const addBake = (bake: Bake) => {
+    setData((current) => ({ ...current, bakes: [bake, ...current.bakes] }));
+    setToast('Bake started');
+  };
+
+  const updateBake = (bake: Bake) => {
+    setData((current) => ({
+      ...current,
+      bakes: current.bakes.map((entry) => (entry.id === bake.id ? bake : entry)),
+    }));
+  };
+
+  const removeBake = (id: string) => {
+    setData((current) => ({ ...current, bakes: current.bakes.filter((bake) => bake.id !== id) }));
+    setToast('Bake deleted');
+  };
+
+  const updateStarter = (change: Partial<Starter>) => {
+    setData((current) => ({ ...current, starter: { ...current.starter, ...change } }));
+  };
+
+  const updateJar = (id: string, change: Partial<Jar>) => {
+    setData((current) => ({
+      ...current,
+      jars: current.jars.map((jar) => (jar.id === id ? { ...jar, ...change } : jar)),
+    }));
+  };
+
+  const addJar = () => {
+    const jar: Jar = { id: uid('jar'), name: `Jar ${data.jars.length + 1}`, grams: 0 };
+    setData((current) => ({
+      ...current,
+      jars: [...current.jars, jar],
+      starter: { ...current.starter, jarId: current.starter.jarId ?? jar.id },
+    }));
+  };
+
+  const removeJar = (id: string) => {
+    setData((current) => {
+      const jars = current.jars.filter((jar) => jar.id !== id);
+      return {
+        ...current,
+        jars,
+        starter:
+          current.starter.jarId === id
+            ? { ...current.starter, jarId: jars[0]?.id ?? null }
+            : current.starter,
+      };
+    });
+    setToast('Jar removed');
+  };
+
+  const bakeRecipe = (recipe: Recipe) => {
+    const bake = makeBake({
+      title: recipe.name,
+      startedAt: nowIso(),
+      recipe,
+      hydration: recipe.hydration,
+      notes: '',
+      remind: data.notifications,
+    });
+    addBake(bake);
+    setTab('bake');
+  };
+
+  const toggleNotifications = async (enabled: boolean) => {
+    if (!enabled) {
+      setData((current) => ({ ...current, notifications: false }));
+      return;
+    }
+    const status = await requestNotifyPermission();
+    setPermission(status);
+    if (status === 'granted' || status === 'native') {
+      setData((current) => ({ ...current, notifications: true }));
+      setToast('Reminders on');
+    } else if (status === 'unsupported') {
+      setToast('This device does not support notifications');
+    } else {
+      setToast('Notifications are blocked in your browser or system settings');
+    }
+  };
+
+  const storage = data.starter.storage ?? 'counter';
+  const counterHours = data.starter.intervalHours;
+  const fridgeHours = data.starter.fridgeIntervalHours ?? 168;
+  const rhythmHours = storage === 'fridge' ? fridgeHours : counterHours;
+  const rhythmUnit = rhythmHours >= 48 ? 'days' : 'hours';
+  const rhythmValue = Math.max(1, Math.round(rhythmHours / (rhythmUnit === 'days' ? 24 : 1)));
+  const setRhythm = (hours: number) =>
+    updateStarter(storage === 'fridge' ? { fridgeIntervalHours: hours } : { intervalHours: hours });
+  const rhythmPresets =
+    storage === 'fridge'
+      ? [
+          { label: '3 d', hours: 72 },
+          { label: '5 d', hours: 120 },
+          { label: '7 d', hours: 168 },
+        ]
+      : [
+          { label: '8 h', hours: 8 },
+          { label: '12 h', hours: 12 },
+          { label: '24 h', hours: 24 },
+        ];
+
+  const permissionHint =
+    permission === 'native'
+      ? 'Scheduled on your phone — they arrive even when the app is closed.'
+      : permission === 'granted'
+        ? 'This browser shows reminders while the page is open.'
+        : permission === 'denied'
+          ? 'Blocked. Allow notifications in your browser or system settings.'
+          : permission === 'unsupported'
+            ? 'Notifications are not available here.'
+            : 'Turn on to get a nudge when the next feed is due.';
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div>
+          <p className="brand">Levain</p>
+          <h1 className="screen-title">{TITLES[tab]}</h1>
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Starter settings"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Icon name="sliders" size={18} />
+        </button>
+      </header>
+
+      <main>
+        {tab === 'home' && <Home data={data} now={now} onNavigate={setTab} onLog={logFeed} />}
+        {tab === 'feed' && <FeedLog data={data} now={now} onLog={logFeed} onDelete={removeFeeding} />}
+        {tab === 'bake' && (
+          <Bakes
+            data={data}
+            now={now}
+            notificationsOn={data.notifications}
+            onAdd={addBake}
+            onUpdate={updateBake}
+            onDelete={removeBake}
+          />
+        )}
+        {tab === 'recipes' && (
+          <Recipes data={data} onSave={saveRecipe} onDelete={removeRecipe} onBake={bakeRecipe} />
+        )}
+        {tab === 'calc' && <Calculators data={data} />}
+      </main>
+
+      <nav className="tabbar" aria-label="Sections">
+        <div className="tabbar-inner">
+          {TABS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={tab === entry.id ? 'active' : ''}
+              aria-current={tab === entry.id ? 'page' : undefined}
+              onClick={() => setTab(entry.id)}
+            >
+              <span className="tab-icon">
+                <Icon name={entry.icon} size={21} />
+              </span>
+              <span className="tab-label">{entry.label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <Sheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        title="Starter settings"
+        subtitle="How often it wants feeding"
+        footer={
+          <div className="sheet-actions">
+            <button type="button" className="btn btn-primary btn-block" onClick={() => setSettingsOpen(false)}>
+              Done
+            </button>
+          </div>
+        }
+      >
+        <TextField
+          label="Name"
+          value={data.starter.name}
+          onChange={(name) => updateStarter({ name })}
+          placeholder="Doughvid"
+        />
+        <div className="grid-2">
+          <NumField
+            label="Weight on hand"
+            value={data.starter.weight}
+            suffix="g"
+            onChange={(weight) => updateStarter({ weight })}
+          />
+          <NumField
+            label="Hydration"
+            value={data.starter.hydration}
+            suffix="%"
+            onChange={(hydration) => updateStarter({ hydration })}
+          />
+        </div>
+
+        <div className="field">
+          <span className="field-label">Jars</span>
+          {data.jars.length === 0 ? (
+            <span className="field-hint">
+              Add a jar with its empty weight once. Then the scale does the maths: weigh the full jar in the feed sheet and
+              the tare comes off automatically.
+            </span>
+          ) : (
+            <div className="jar-list">
+              {data.jars.map((jar) => (
+                <div className={`jar-row${data.starter.jarId === jar.id ? ' is-active' : ''}`} key={jar.id}>
+                  <button
+                    type="button"
+                    className="jar-pick"
+                    aria-pressed={data.starter.jarId === jar.id}
+                    aria-label={`Use ${jar.name || 'this jar'}`}
+                    onClick={() => updateStarter({ jarId: jar.id })}
+                  >
+                    <Icon name={data.starter.jarId === jar.id ? 'check' : 'jar'} size={15} />
+                  </button>
+                  <input
+                    className="field-input jar-name"
+                    value={jar.name}
+                    aria-label="Jar name"
+                    placeholder="Pint jar"
+                    onChange={(event) => updateJar(jar.id, { name: event.target.value })}
+                  />
+                  <span className="field-control jar-grams">
+                    <input
+                      className="field-input"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      value={jar.grams === 0 ? '' : jar.grams}
+                      aria-label={`${jar.name || 'Jar'} empty weight`}
+                      placeholder="0"
+                      onChange={(event) => {
+                        const parsed = Number.parseFloat(event.target.value);
+                        updateJar(jar.id, { grams: Number.isFinite(parsed) ? Math.max(0, parsed) : 0 });
+                      }}
+                    />
+                    <span className="input-suffix">g</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn jar-delete"
+                    aria-label={`Delete ${jar.name || 'jar'}`}
+                    onClick={() => removeJar(jar.id)}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <button type="button" className="link-btn jar-add" onClick={addJar}>
+            <Icon name="plus" size={14} /> Add a jar
+          </button>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Storage</span>
+          <Segmented
+            value={storage}
+            onChange={(next) =>
+              updateStarter({ storage: next, storageSince: next === storage ? data.starter.storageSince : nowIso() })
+            }
+            options={[
+              { value: 'counter', label: 'Counter' },
+              { value: 'fridge', label: 'Fridge' },
+            ]}
+          />
+          <span className="field-hint">
+            {storage === 'fridge'
+              ? `In the cold it slows right down — reminders follow the fridge rhythm (${intervalLabel(fridgeHours)}).`
+              : `At room temperature — reminders follow the counter rhythm (${intervalLabel(counterHours)}).`}
+          </span>
+        </div>
+        <NumField
+          label="Feed every"
+          value={rhythmValue}
+          min={1}
+          suffix={rhythmUnit === 'days' ? 'd' : 'h'}
+          onChange={(value) => setRhythm(Math.max(1, Math.round(value)) * (rhythmUnit === 'days' ? 24 : 1))}
+          hint={`Counter ${intervalLabel(counterHours)} · fridge ${intervalLabel(fridgeHours)}`}
+        />
+        <div className="field">
+          <span className="field-label">Rhythm</span>
+          <div className="chips">
+            {rhythmPresets.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                className={`chip${Math.round(rhythmHours) === preset.hours ? ' active' : ''}`}
+                onClick={() => setRhythm(preset.hours)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <span className="field-hint">
+            {intervalLabel(rhythmHours)} between feeds {storage === 'fridge' ? 'in the fridge' : 'on the counter'} —
+            switching storage switches which rhythm the reminders use.
+          </span>
+        </div>
+        <TextField
+          label="Notes"
+          value={data.starter.notes}
+          onChange={(notes) => updateStarter({ notes })}
+          placeholder="Flour, temperature, quirks"
+          multiline
+          rows={2}
+        />
+        <div className="divider" />
+        <Toggle
+          label="Reminders"
+          hint={permissionHint}
+          checked={data.notifications}
+          onChange={toggleNotifications}
+        />
+        <p className="hint-line">
+          Your starter, feeds, bakes and recipes are stored on this device only.
+        </p>
+      </Sheet>
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

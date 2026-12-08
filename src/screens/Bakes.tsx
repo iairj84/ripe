@@ -1,0 +1,511 @@
+import { useEffect, useState } from 'react';
+import type { AppData, Bake, Recipe } from '../types';
+import { Empty, Icon, NumField, Sheet, Stars, TextField, Toggle, type IconName } from '../components/ui';
+import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
+import { authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
+import { grams } from '../lib/calc';
+import { makeBake } from '../lib/store';
+import { dayLabel, duration, fromLocalInput, relative, timeOfDay, toLocalInput } from '../lib/time';
+
+const PLAN_ICON: Record<PlanRowKind, IconName> = {
+  wake: 'clock',
+  feed: 'wheat',
+  mix: 'jar',
+  retard: 'clock',
+  oven: 'flame',
+  out: 'bread',
+};
+
+const PLAN_ICON_TONE: Record<PlanRowKind, string> = {
+  wake: 'is-sage',
+  feed: 'is-wheat',
+  mix: 'is-sage',
+  retard: 'is-sage',
+  oven: 'is-crust',
+  out: 'is-crust',
+};
+
+/** The recipe's own retard length, rounded down to whole hours as a starting point. */
+function retardDefault(recipe: Recipe): number {
+  return Math.max(0, Math.floor(authoredRetardHours(recipe)));
+}
+
+export function Bakes({
+  data,
+  now,
+  notificationsOn,
+  onAdd,
+  onUpdate,
+  onDelete,
+}: {
+  data: AppData;
+  now: number;
+  notificationsOn: boolean;
+  onAdd: (bake: Bake) => void;
+  onUpdate: (bake: Bake) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [newOpen, setNewOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [recipeId, setRecipeId] = useState('');
+  const [startedAt, setStartedAt] = useState(toLocalInput(new Date()));
+  const [notes, setNotes] = useState('');
+  const [remind, setRemind] = useState(notificationsOn);
+
+  const [planOpen, setPlanOpen] = useState(false);
+  const [planRecipeId, setPlanRecipeId] = useState('');
+  const [planOvenOut, setPlanOvenOut] = useState('');
+  const [planRetard, setPlanRetard] = useState(12);
+  const [planOvenMinutes, setPlanOvenMinutes] = useState(45);
+  const [planLead, setPlanLead] = useState(5);
+  const [planRemind, setPlanRemind] = useState(notificationsOn);
+
+  useEffect(() => {
+    if (!newOpen) return;
+    setTitle('');
+    setRecipeId('');
+    setStartedAt(toLocalInput(new Date()));
+    setNotes('');
+    setRemind(notificationsOn);
+  }, [newOpen, notificationsOn]);
+
+  const openPlan = () => {
+    const first = data.recipes[0] ?? null;
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(9, 0, 0, 0);
+    setPlanRecipeId(first?.id ?? '');
+    setPlanRetard(first ? retardDefault(first) : 0);
+    setPlanOvenOut(toLocalInput(tomorrow));
+    setPlanOvenMinutes(45);
+    setPlanLead(5);
+    setPlanRemind(notificationsOn);
+    setPlanOpen(true);
+  };
+
+  const pickPlanRecipe = (next: Recipe) => {
+    setPlanRecipeId(next.id);
+    setPlanRetard(retardDefault(next));
+  };
+
+  const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const bake = data.bakes.find((entry) => entry.id === detailId) ?? null;
+  const selectedRecipe = data.recipes.find((recipe) => recipe.id === recipeId) ?? null;
+
+  const create = () => {
+    const next = makeBake({
+      title: title.trim() || selectedRecipe?.name || 'Sourdough bake',
+      startedAt: fromLocalInput(startedAt),
+      recipe: selectedRecipe,
+      hydration: selectedRecipe?.hydration ?? 75,
+      notes: notes.trim(),
+      remind,
+    });
+    onAdd(next);
+    setNewOpen(false);
+    setDetailId(next.id);
+  };
+
+  const toggleStep = (target: Bake, stepId: string) => {
+    onUpdate({
+      ...target,
+      steps: target.steps.map((step) => (step.id === stepId ? { ...step, done: !step.done } : step)),
+    });
+  };
+
+  const planRecipe = data.recipes.find((entry) => entry.id === planRecipeId) ?? null;
+  const plan = planRecipe
+    ? buildBakePlan({
+        recipe: planRecipe,
+        ovenOutAt: new Date(planOvenOut).getTime(),
+        retardHours: planRetard,
+        bakeMinutes: planOvenMinutes,
+        feedLeadHours: planLead,
+        starter: { name: data.starter.name, flour: lastFedFlour(data), storage: data.starter.storage ?? 'counter' },
+        now,
+      })
+    : null;
+
+  const createPlannedBake = () => {
+    if (!plan) return;
+    const next = makeBake({
+      title: plan.recipe.name,
+      startedAt: new Date(plan.startAt).toISOString(),
+      recipe: plan.recipe,
+      hydration: plan.recipe.hydration,
+      notes: `Planned back from a ${timeOfDay(new Date(plan.ovenOutAt))} bake${
+        plan.retardHours > 0 ? ` with a ${plan.retardHours} h cold retard` : ''
+      }.`,
+      remind: planRemind,
+    });
+    onAdd(next);
+    setPlanOpen(false);
+    setDetailId(next.id);
+  };
+
+  return (
+    <div className="screen">
+      <div className="btn-row">
+        <button type="button" className="btn btn-primary" onClick={() => setNewOpen(true)}>
+          <Icon name="plus" size={18} /> Start a bake
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={openPlan}>
+          <Icon name="clock" size={18} /> Plan a bake
+        </button>
+      </div>
+
+      {bakes.length === 0 ? (
+        <Empty
+          icon="bread"
+          title="No bakes yet"
+          text="Pick a recipe, start a bake and every step lands on a reminder."
+        />
+      ) : (
+        <div className="stack-tight">
+          {bakes.map((entry) => {
+            const progress = bakeProgress(entry.steps);
+            return (
+              <button type="button" className="bake-card" key={entry.id} onClick={() => setDetailId(entry.id)}>
+                <div className="bake-top">
+                  <span className="bake-title">{entry.title}</span>
+                  <span className="bake-date">
+                    {dayLabel(entry.startedAt)} · {timeOfDay(new Date(entry.startedAt))}
+                  </span>
+                </div>
+                <div className="bake-meta">
+                  <span>{entry.hydration}% hydration</span>
+                  {progress.total > 0 && (
+                    <span>
+                      {progress.done}/{progress.total} steps
+                    </span>
+                  )}
+                  {entry.remind && (
+                    <span className="bake-remind">
+                      <Icon name="clock" size={13} /> reminders
+                    </span>
+                  )}
+                  {entry.rating > 0 && <span className="stars-inline">{'★'.repeat(entry.rating)}</span>}
+                </div>
+                {progress.total > 0 && (
+                  <div className="progress">
+                    <div className="progress-bar" style={{ width: `${progress.percent}%` }} />
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <Sheet
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="Start a bake"
+        subtitle="Steps and reminders come from the recipe"
+        footer={
+          <div className="sheet-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setNewOpen(false)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={create}>
+              <Icon name="bread" size={18} /> Start
+            </button>
+          </div>
+        }
+      >
+        <div className="field">
+          <span className="field-label">Recipe</span>
+          <div className="chips">
+            <button
+              type="button"
+              className={`chip${recipeId === '' ? ' active' : ''}`}
+              onClick={() => {
+                setRecipeId('');
+                setTitle('');
+              }}
+            >
+              Freestyle
+            </button>
+            {data.recipes.map((recipe) => (
+              <button
+                key={recipe.id}
+                type="button"
+                className={`chip${recipeId === recipe.id ? ' active' : ''}`}
+                onClick={() => {
+                  setRecipeId(recipe.id);
+                  setTitle(recipe.name);
+                }}
+              >
+                {recipe.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <TextField label="Name" value={title} onChange={setTitle} placeholder="Sunday country loaf" />
+
+        <div className="grid-2">
+          <label className="field">
+            <span className="field-label">Started</span>
+            <input
+              className="field-input"
+              type="datetime-local"
+              value={startedAt}
+              onChange={(event) => setStartedAt(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Hydration</span>
+            <span className="field-control">
+              <input className="field-input" type="number" value={selectedRecipe?.hydration ?? 75} readOnly />
+              <span className="input-suffix">%</span>
+            </span>
+          </label>
+        </div>
+
+        <p className="hint-line">
+          {selectedRecipe
+            ? `${bakeStepCount(selectedRecipe.steps)} steps will be scheduled from the start time.`
+            : 'Freestyle bakes have no steps — add a recipe to get a timeline and reminders.'}
+        </p>
+
+        <TextField label="Notes" value={notes} onChange={setNotes} placeholder="Flour, kitchen temperature, anything to remember" multiline rows={2} />
+
+        <Toggle
+          label="Remind me at each step"
+          hint="Native notifications on Android, browser notifications otherwise"
+          checked={remind}
+          onChange={setRemind}
+        />
+      </Sheet>
+
+      <Sheet
+        open={planOpen}
+        onClose={() => setPlanOpen(false)}
+        title="Plan a bake"
+        subtitle="Work backwards from the loaf coming out"
+        footer={
+          <div className="sheet-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setPlanOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!plan || plan.startedInPast}
+              onClick={createPlannedBake}
+            >
+              <Icon name="bread" size={18} /> Start this bake
+            </button>
+          </div>
+        }
+      >
+        <div className="field">
+          <span className="field-label">Recipe</span>
+          <div className="chips">
+            {data.recipes.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className={`chip${planRecipeId === entry.id ? ' active' : ''}`}
+                onClick={() => pickPlanRecipe(entry)}
+              >
+                {entry.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <label className="field">
+            <span className="field-label">Out of the oven</span>
+            <input
+              className="field-input"
+              type="datetime-local"
+              value={planOvenOut}
+              onChange={(event) => setPlanOvenOut(event.target.value)}
+            />
+          </label>
+          <NumField
+            label="In the oven"
+            value={planOvenMinutes}
+            suffix="min"
+            onChange={(value) => setPlanOvenMinutes(Math.max(0, value))}
+          />
+        </div>
+
+        {planRecipe && hasRetardStep(planRecipe) ? (
+          <NumField
+            label="Cold retard"
+            value={planRetard}
+            suffix="h"
+            onChange={(value) => setPlanRetard(Math.max(0, value))}
+            hint="Hours in the fridge. Set it to 0 to skip the retard and let the bake slide forward."
+          />
+        ) : (
+          <p className="hint-line">
+            This recipe has no cold-retard step, so the plan runs from shaping straight into the bake.
+          </p>
+        )}
+
+        <NumField
+          label="Feed the starter before"
+          value={planLead}
+          suffix="h"
+          onChange={(value) => setPlanLead(Math.max(0, value))}
+          hint="How long it needs after a feed to be ripe — about 5 h in a warm kitchen, longer in the cold."
+        />
+
+        <div className="divider" />
+
+        {plan ? (
+          <div className="stack">
+            <div className="summary-box">
+              <div className="result-row is-strong">
+                <span className="result-key">Start</span>
+                <span className="result-val">
+                  {dayLabel(new Date(plan.startAt).toISOString())} · {timeOfDay(new Date(plan.startAt))}
+                </span>
+              </div>
+              {plan.feedLeadHours > 0 && (
+                <div className="result-row">
+                  <span className="result-key">Feed the starter</span>
+                  <span className="result-val">
+                    {dayLabel(new Date(plan.feedAt).toISOString())} · {timeOfDay(new Date(plan.feedAt))}
+                  </span>
+                </div>
+              )}
+              <div className="result-row">
+                <span className="result-key">Levain by mix</span>
+                <span className="result-val">{grams(plan.levain.total)}</span>
+              </div>
+            </div>
+
+            <div className="list card">
+              {plan.rows.map((row) => (
+                <div className="row" key={row.id}>
+                  <span className={`row-icon ${PLAN_ICON_TONE[row.kind]}`}>
+                    <Icon name={PLAN_ICON[row.kind]} size={17} />
+                  </span>
+                  <div className="row-main">
+                    <span className="row-title">{row.label}</span>
+                    {row.detail && <span className="row-sub">{row.detail}</span>}
+                  </div>
+                  <div className="row-right">
+                    <span className="row-time">{timeOfDay(new Date(row.at))}</span>
+                    <span className="row-when">{dayLabel(new Date(row.at).toISOString())}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {plan.startedInPast && (
+              <p className="error-line">
+                That would start {duration(now - plan.startAt)} ago. Pick a later oven time, a longer retard or a
+                shorter feed lead.
+              </p>
+            )}
+
+            <Toggle
+              label="Remind me at each step"
+              hint="The starter feed is scheduled as the first step of the bake."
+              checked={planRemind}
+              onChange={setPlanRemind}
+            />
+          </div>
+        ) : (
+          <p className="error-line">Pick a recipe and an oven time to see the plan.</p>
+        )}
+      </Sheet>
+
+      <Sheet
+        open={bake !== null}
+        onClose={() => setDetailId(null)}
+        title={bake?.title ?? 'Bake'}
+        subtitle={
+          bake
+            ? `${dayLabel(bake.startedAt)} · ${timeOfDay(new Date(bake.startedAt))} · ${bake.hydration}% hydration`
+            : undefined
+        }
+        footer={
+          bake && (
+            <div className="sheet-actions">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  onDelete(bake.id);
+                  setDetailId(null);
+                }}
+              >
+                <Icon name="trash" size={17} /> Delete
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setDetailId(null)}>
+                Close
+              </button>
+            </div>
+          )
+        }
+      >
+        {bake && (
+          <div className="stack">
+            {bake.recipeName && <p className="note">From {bake.recipeName}</p>}
+
+            <div className="result-card">
+              <h3>Rate this bake</h3>
+              <Stars value={bake.rating} onChange={(rating) => onUpdate({ ...bake, rating })} />
+            </div>
+
+            <div className="result-card">
+              <div className="row-between">
+                <h3>Timeline</h3>
+                <span className="note">{relative(bake.startedAt, now)}</span>
+              </div>
+              {bake.steps.length === 0 ? (
+                <p className="note">No steps on this bake.</p>
+              ) : (
+                <div className="steps">
+                  {bake.steps.map((step) => (
+                    <button
+                      type="button"
+                      key={step.id}
+                      className={`step${step.done ? ' done' : ''}`}
+                      onClick={() => toggleStep(bake, step.id)}
+                    >
+                      <span className="step-check">
+                        <Icon name="check" size={13} />
+                      </span>
+                      <span className="step-main">
+                        <span className="step-label">{step.label}</span>
+                        <span className="step-time">
+                          {dayLabel(step.at)} · {timeOfDay(new Date(step.at))}
+                        </span>
+                        {step.note && <span className="step-note">{step.note}</span>}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <Toggle
+              label="Step reminders"
+              checked={bake.remind}
+              onChange={(remindNext) => onUpdate({ ...bake, remind: remindNext })}
+            />
+
+            <TextField
+              label="Notes"
+              value={bake.notes}
+              onChange={(notes) => onUpdate({ ...bake, notes })}
+              placeholder="Oven spring, crumb, what to change next time"
+              multiline
+              rows={3}
+            />
+          </div>
+        )}
+      </Sheet>
+    </div>
+  );
+}
