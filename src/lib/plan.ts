@@ -1,4 +1,4 @@
-import type { Recipe, RecipeStep, StarterStorage } from '../types';
+import type { Recipe, RecipeStep } from '../types';
 import { HOUR, MINUTE } from './time';
 import { levainBuild } from './calc';
 
@@ -9,8 +9,6 @@ const OVEN_LABEL = /bake|oven/i;
 
 /** The levain ratio the plan suggests feeding so it is ripe by mix time. */
 const LEVAIN_RATIO: [number, number, number] = [1, 5, 5];
-/** Hours a cold starter needs on the counter before a feed will get it going. */
-const WAKE_HOURS = 8;
 
 function chronological(recipe: Recipe): RecipeStep[] {
   return recipe.steps.slice().sort((a, b) => a.minutes - b.minutes);
@@ -28,7 +26,7 @@ export function authoredRetardHours(recipe: Recipe): number {
   return Math.max(0, (steps[index + 1].minutes - steps[index].minutes) / 60);
 }
 
-export type PlanRowKind = 'wake' | 'feed' | 'mix' | 'retard' | 'oven' | 'out';
+export type PlanRowKind = 'feed' | 'mix' | 'retard' | 'oven' | 'out';
 
 export interface PlanRow {
   id: string;
@@ -39,7 +37,7 @@ export interface PlanRow {
 }
 
 export interface BakePlan {
-  /** The recipe moved onto the planned start, with the starter feed step in front. */
+  /** The recipe moved onto the planned mix, with the starter feed step in front. */
   recipe: Recipe;
   startAt: number;
   feedAt: number;
@@ -51,28 +49,30 @@ export interface BakePlan {
   feedLeadHours: number;
   levain: { keep: number; flour: number; water: number; total: number };
   rows: PlanRow[];
-  startedInPast: boolean;
+  startInPast: boolean;
+  /** The starter feed lands before now, so the levain would not be ready by mix. */
+  feedInPast: boolean;
 }
 
 export interface PlanInput {
   recipe: Recipe;
-  /** When the bread should come out of the oven, in ms. */
-  ovenOutAt: number;
+  /** When the dough is mixed; the whole schedule runs forward from here. */
+  startAt: number;
   retardHours: number;
   bakeMinutes: number;
   feedLeadHours: number;
-  starter: { name: string; flour: string | null; storage: StarterStorage };
+  starter: { name: string; flour: string | null };
   now: number;
 }
 
 /**
- * Reverses a recipe's schedule from the moment the loaf comes out of the oven.
- * The steps before the cold retard keep their spacing; the retard takes the
- * length you pick and everything after it moves with it.
+ * Lays a recipe's schedule out forward from a mix time, with the cold retard
+ * taking the length you pick. Nothing is inferred backwards, so a plan can
+ * never ask you to have started this morning.
  */
 export function buildBakePlan(input: PlanInput): BakePlan | null {
-  const { recipe, ovenOutAt, starter, now } = input;
-  if (!Number.isFinite(ovenOutAt)) return null;
+  const { recipe, startAt, starter, now } = input;
+  if (!Number.isFinite(startAt)) return null;
   const steps = chronological(recipe);
   if (steps.length === 0) return null;
 
@@ -97,8 +97,8 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
 
   const ovenStep = planned.find((step) => OVEN_LABEL.test(step.label)) ?? planned[planned.length - 1];
   const bakeMinutes = Math.max(0, input.bakeMinutes);
-  const startAt = ovenOutAt - (ovenStep.minutes + bakeMinutes) * MINUTE;
   const ovenInAt = startAt + ovenStep.minutes * MINUTE;
+  const ovenOutAt = ovenInAt + bakeMinutes * MINUTE;
   const retardStartAt = retardStep && retardHours > 0 ? startAt + retardStep.minutes * MINUTE : null;
   const feedLeadHours = Math.max(0, input.feedLeadHours);
   const feedAt = startAt - feedLeadHours * HOUR;
@@ -119,27 +119,8 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
     minutes: feedOffset,
     note: feedNote,
   };
-  // A cold starter has to come out of the fridge before it will rise.
-  const wakeStep: RecipeStep | null =
-    starter.storage === 'fridge' && feedLeadHours > 0
-      ? {
-          id: `plan-wake-${recipe.id}`,
-          label: 'Take the starter out of the fridge',
-          minutes: feedOffset - WAKE_HOURS * 60,
-          note: `Cold starter needs about ${WAKE_HOURS} h at room temperature before a feed gets it going.`,
-        }
-      : null;
 
   const rows: PlanRow[] = [];
-  if (wakeStep) {
-    rows.push({
-      id: 'wake',
-      label: wakeStep.label,
-      detail: `${WAKE_HOURS} h before the feed`,
-      at: startAt + wakeStep.minutes * MINUTE,
-      kind: 'wake',
-    });
-  }
   if (feedLeadHours > 0) {
     rows.push({
       id: 'feed',
@@ -175,10 +156,7 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   rows.push({ id: 'out', label: 'Out of the oven', detail: '', at: ovenOutAt, kind: 'out' });
 
   return {
-    recipe: {
-      ...recipe,
-      steps: [...(wakeStep ? [wakeStep] : []), ...(feedLeadHours > 0 ? [feedStep] : []), ...planned],
-    },
+    recipe: { ...recipe, steps: feedLeadHours > 0 ? [feedStep, ...planned] : planned },
     startAt,
     feedAt,
     ovenInAt,
@@ -189,6 +167,7 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
     feedLeadHours,
     levain,
     rows,
-    startedInPast: startAt < now - MINUTE,
+    startInPast: startAt < now - MINUTE,
+    feedInPast: feedLeadHours > 0 && feedAt < now - MINUTE,
   };
 }

@@ -269,6 +269,7 @@ export default function App() {
           { label: '3 d', hours: 72 },
           { label: '5 d', hours: 120 },
           { label: '7 d', hours: 168 },
+          { label: '14 d', hours: 336 },
         ]
       : [
           { label: '8 h', hours: 8 },

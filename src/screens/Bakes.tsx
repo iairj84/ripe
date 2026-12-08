@@ -5,10 +5,9 @@ import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
 import { authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
 import { grams } from '../lib/calc';
 import { makeBake } from '../lib/store';
-import { dayLabel, duration, fromLocalInput, relative, timeOfDay, toLocalInput } from '../lib/time';
+import { HOUR, dayLabel, duration, fromLocalInput, relative, timeOfDay, toLocalInput } from '../lib/time';
 
 const PLAN_ICON: Record<PlanRowKind, IconName> = {
-  wake: 'clock',
   feed: 'wheat',
   mix: 'jar',
   retard: 'clock',
@@ -17,7 +16,6 @@ const PLAN_ICON: Record<PlanRowKind, IconName> = {
 };
 
 const PLAN_ICON_TONE: Record<PlanRowKind, string> = {
-  wake: 'is-sage',
   feed: 'is-wheat',
   mix: 'is-sage',
   retard: 'is-sage',
@@ -29,6 +27,9 @@ const PLAN_ICON_TONE: Record<PlanRowKind, string> = {
 function retardDefault(recipe: Recipe): number {
   return Math.max(0, Math.floor(authoredRetardHours(recipe)));
 }
+
+/** Planned times land on tidy five-minute marks. */
+const PLAN_STEP_MS = 5 * 60_000;
 
 export function Bakes({
   data,
@@ -55,7 +56,8 @@ export function Bakes({
 
   const [planOpen, setPlanOpen] = useState(false);
   const [planRecipeId, setPlanRecipeId] = useState('');
-  const [planOvenOut, setPlanOvenOut] = useState('');
+  const [planStart, setPlanStart] = useState('');
+  const [planStartTouched, setPlanStartTouched] = useState(false);
   const [planRetard, setPlanRetard] = useState(12);
   const [planOvenMinutes, setPlanOvenMinutes] = useState(45);
   const [planLead, setPlanLead] = useState(5);
@@ -70,14 +72,18 @@ export function Bakes({
     setRemind(notificationsOn);
   }, [newOpen, notificationsOn]);
 
+  // A feed now with a ripe levain at mix is the default: the start sits one feed lead out.
+  const planStartForLead = (leadHours: number) => {
+    const base = Date.now() + leadHours * HOUR + PLAN_STEP_MS;
+    return toLocalInput(new Date(Math.ceil(base / PLAN_STEP_MS) * PLAN_STEP_MS));
+  };
+
   const openPlan = () => {
     const first = data.recipes[0] ?? null;
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(9, 0, 0, 0);
     setPlanRecipeId(first?.id ?? '');
     setPlanRetard(first ? retardDefault(first) : 0);
-    setPlanOvenOut(toLocalInput(tomorrow));
+    setPlanStart(planStartForLead(5));
+    setPlanStartTouched(false);
     setPlanOvenMinutes(45);
     setPlanLead(5);
     setPlanRemind(notificationsOn);
@@ -118,11 +124,11 @@ export function Bakes({
   const plan = planRecipe
     ? buildBakePlan({
         recipe: planRecipe,
-        ovenOutAt: new Date(planOvenOut).getTime(),
+        startAt: new Date(planStart).getTime(),
         retardHours: planRetard,
         bakeMinutes: planOvenMinutes,
         feedLeadHours: planLead,
-        starter: { name: data.starter.name, flour: lastFedFlour(data), storage: data.starter.storage ?? 'counter' },
+        starter: { name: data.starter.name, flour: lastFedFlour(data) },
         now,
       })
     : null;
@@ -134,9 +140,9 @@ export function Bakes({
       startedAt: new Date(plan.startAt).toISOString(),
       recipe: plan.recipe,
       hydration: plan.recipe.hydration,
-      notes: `Planned back from a ${timeOfDay(new Date(plan.ovenOutAt))} bake${
+      notes: `Planned from a ${timeOfDay(new Date(plan.startAt))} mix${
         plan.retardHours > 0 ? ` with a ${plan.retardHours} h cold retard` : ''
-      }.`,
+      } — out of the oven at ${timeOfDay(new Date(plan.ovenOutAt))}.`,
       remind: planRemind,
     });
     onAdd(next);
@@ -284,7 +290,7 @@ export function Bakes({
         open={planOpen}
         onClose={() => setPlanOpen(false)}
         title="Plan a bake"
-        subtitle="Work backwards from the loaf coming out"
+        subtitle="Every step forward from the mix"
         footer={
           <div className="sheet-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setPlanOpen(false)}>
@@ -293,7 +299,7 @@ export function Bakes({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!plan || plan.startedInPast}
+              disabled={!plan || plan.startInPast}
               onClick={createPlannedBake}
             >
               <Icon name="bread" size={18} /> Start this bake
@@ -319,12 +325,15 @@ export function Bakes({
 
         <div className="grid-2">
           <label className="field">
-            <span className="field-label">Out of the oven</span>
+            <span className="field-label">Start (mix)</span>
             <input
               className="field-input"
               type="datetime-local"
-              value={planOvenOut}
-              onChange={(event) => setPlanOvenOut(event.target.value)}
+              value={planStart}
+              onChange={(event) => {
+                setPlanStart(event.target.value);
+                setPlanStartTouched(true);
+              }}
             />
           </label>
           <NumField
@@ -353,8 +362,12 @@ export function Bakes({
           label="Feed the starter before"
           value={planLead}
           suffix="h"
-          onChange={(value) => setPlanLead(Math.max(0, value))}
-          hint="How long it needs after a feed to be ripe — about 5 h in a warm kitchen, longer in the cold."
+          onChange={(value) => {
+            const lead = Math.max(0, value);
+            setPlanLead(lead);
+            if (!planStartTouched) setPlanStart(planStartForLead(lead));
+          }}
+          hint="How long it needs after a feed to be ripe — about 5 h in a warm kitchen. Cold starter can be taken out and fed straight away; set 0 if it is already ripe."
         />
 
         <div className="divider" />
@@ -363,7 +376,13 @@ export function Bakes({
           <div className="stack">
             <div className="summary-box">
               <div className="result-row is-strong">
-                <span className="result-key">Start</span>
+                <span className="result-key">Out of the oven</span>
+                <span className="result-val">
+                  {dayLabel(new Date(plan.ovenOutAt).toISOString())} · {timeOfDay(new Date(plan.ovenOutAt))}
+                </span>
+              </div>
+              <div className="result-row">
+                <span className="result-key">Start (mix)</span>
                 <span className="result-val">
                   {dayLabel(new Date(plan.startAt).toISOString())} · {timeOfDay(new Date(plan.startAt))}
                 </span>
@@ -400,10 +419,14 @@ export function Bakes({
               ))}
             </div>
 
-            {plan.startedInPast && (
+            {plan.startInPast && (
               <p className="error-line">
-                That would start {duration(now - plan.startAt)} ago. Pick a later oven time, a longer retard or a
-                shorter feed lead.
+                That mix time was {duration(now - plan.startAt)} ago. Pick a later start to plan this bake.
+              </p>
+            )}
+            {!plan.startInPast && plan.feedInPast && (
+              <p className="hint-line">
+                The feed time has already passed — move the start later, or feed now if your starter is already ripe.
               </p>
             )}
 
@@ -415,7 +438,7 @@ export function Bakes({
             />
           </div>
         ) : (
-          <p className="error-line">Pick a recipe and an oven time to see the plan.</p>
+          <p className="error-line">Pick a recipe and a start time to see the plan.</p>
         )}
       </Sheet>
 
