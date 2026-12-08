@@ -763,6 +763,54 @@ textarea {
   font-size: 11.5px;
 }
 
+/* ---------- the live step ---------- */
+
+.now-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid rgba(176, 82, 43, 0.28);
+  border-radius: 18px;
+  background: linear-gradient(158deg, rgba(201, 154, 75, 0.18), rgba(176, 82, 43, 0.09));
+}
+
+.now-card.is-late {
+  border-color: rgba(176, 82, 43, 0.55);
+  background: linear-gradient(158deg, rgba(176, 82, 43, 0.16), rgba(201, 154, 75, 0.12));
+}
+
+.now-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--crust-dark);
+}
+
+.now-label {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.now-count {
+  font-family: var(--serif);
+  font-size: 27px;
+  color: var(--crust-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+.now-due {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.now-card .btn {
+  margin-top: 10px;
+}
+
 /* ---------- result blocks ---------- */
 
 .result-card {

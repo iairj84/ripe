@@ -62,6 +62,27 @@ export function fromLocalInput(value: string): string {
   return Number.isNaN(date.getTime()) ? nowIso() : date.toISOString();
 }
 
+/** "in 12 min 30 s", "4 min late", "any moment now" — a countdown that moves every second. */
+export function countdownLabel(at: number, now: number): string {
+  const delta = at - now;
+  const away = Math.abs(delta);
+  if (away < 20_000) return delta > 0 ? 'any moment now' : 'now';
+  const seconds = Math.round(away / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  let body: string;
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    const restMinutes = minutes % 60;
+    body = restMinutes > 0 ? `${hours} h ${restMinutes} min` : `${hours} h`;
+  } else if (minutes >= 1) {
+    body = rest > 0 ? `${minutes} min ${rest} s` : `${minutes} min`;
+  } else {
+    body = `${rest} s`;
+  }
+  return delta > 0 ? `in ${body}` : `${body} late`;
+}
+
 /** Rounds to the nearest step so schedule times land on tidy clock times. */
 export function roundToStep(date: Date, stepMinutes = 5): Date {
   const ms = stepMinutes * MINUTE;

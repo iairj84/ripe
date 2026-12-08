@@ -7,7 +7,16 @@ import { batchLabel } from '../lib/batch';
 import { grams } from '../lib/calc';
 import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { makeBake } from '../lib/store';
-import { HOUR, dayLabel, duration, fromLocalInput, relative, timeOfDay, toLocalInput } from '../lib/time';
+import {
+  HOUR,
+  countdownLabel,
+  dayLabel,
+  duration,
+  fromLocalInput,
+  relative,
+  timeOfDay,
+  toLocalInput,
+} from '../lib/time';
 
 const PLAN_ICON: Record<PlanRowKind, IconName> = {
   feed: 'wheat',
@@ -32,6 +41,18 @@ function retardDefault(recipe: Recipe): number {
 
 /** Planned times land on tidy five-minute marks. */
 const PLAN_STEP_MS = 5 * 60_000;
+
+/** A clock that ticks every second, but only while `active` (a bake sheet is open). */
+function useTicker(active: boolean): number {
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setTick(Date.now());
+    const timer = window.setInterval(() => setTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return tick;
+}
 
 export function Bakes({
   data,
@@ -104,6 +125,11 @@ export function Bakes({
 
   const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const bake = data.bakes.find((entry) => entry.id === detailId) ?? null;
+  const tick = useTicker(bake !== null);
+  const nextIndex = bake ? bake.steps.findIndex((step) => !step.done) : -1;
+  const nextStep = bake && nextIndex >= 0 ? bake.steps[nextIndex] : null;
+  const nextAt = nextStep ? new Date(nextStep.at).getTime() : null;
+  const followingStep = bake && nextIndex >= 0 ? (bake.steps[nextIndex + 1] ?? null) : null;
   const selectedRecipe = data.recipes.find((recipe) => recipe.id === recipeId) ?? null;
 
   const create = () => {
@@ -507,6 +533,27 @@ export function Bakes({
       >
         {bake && (
           <div className="stack">
+            {bake.steps.length > 0 && (
+              <div className={`now-card${nextAt !== null && nextAt < tick ? ' is-late' : ''}`}>
+                <p className="now-eyebrow">{nextStep ? 'Next step' : 'Bake complete'}</p>
+                {nextStep && nextAt !== null ? (
+                  <>
+                    <p className="now-label">{nextStep.label}</p>
+                    <p className="now-count">{countdownLabel(nextAt, tick)}</p>
+                    <p className="now-due">
+                      Due at {timeOfDay(new Date(nextAt))}
+                      {followingStep ? ` · then ${followingStep.label} at ${timeOfDay(new Date(followingStep.at))}` : ''}
+                    </p>
+                    <button type="button" className="btn btn-primary btn-block" onClick={() => toggleStep(bake, nextStep.id)}>
+                      <Icon name="check" size={17} /> Done — tick it off
+                    </button>
+                  </>
+                ) : (
+                  <p className="now-due">Every step is ticked off. Rate the loaf below.</p>
+                )}
+              </div>
+            )}
+
             {bake.recipeName && <p className="note">From {bake.recipeName}</p>}
 
             <div className="result-card">

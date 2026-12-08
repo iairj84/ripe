@@ -13,9 +13,13 @@ import { activeIntervalHours, feedReminderBody, intervalLabel, ratioOf } from '.
 import { closeTopSheet } from './lib/backstack';
 import { HOUR, nowIso } from './lib/time';
 import {
+  bakeStepItemId,
   isNative,
   notifyStatus,
+  onReminderAction,
+  parseBakeStepItemId,
   requestNotifyPermission,
+  snoozeReminder,
   syncReminders,
   type NotifyItem,
   type NotifyStatus,
@@ -46,6 +50,8 @@ export default function App() {
   const [permission, setPermission] = useState<NotifyStatus>('default');
 
   const tabRef = useRef(tab);
+  // Bumped when a reminder is snoozed, so the pending set is rebuilt right away.
+  const [reminderStamp, setReminderStamp] = useState(0);
 
   useEffect(() => saveData(data), [data]);
 
@@ -98,6 +104,7 @@ export default function App() {
         title: `Feed ${data.starter.name}`,
         body: feedReminderBody(data),
         at: new Date(data.starter.lastFedAt).getTime() + activeIntervalHours(data.starter) * HOUR,
+        kind: 'feed',
       });
     }
     for (const bake of data.bakes) {
@@ -105,10 +112,11 @@ export default function App() {
       for (const step of bake.steps) {
         if (step.done) continue;
         items.push({
-          id: `bake-${bake.id}-${step.id}`,
+          id: bakeStepItemId(bake.id, step.id),
           title: step.label,
           body: bake.title,
           at: new Date(step.at).getTime(),
+          kind: 'bake',
         });
       }
     }
@@ -125,7 +133,46 @@ export default function App() {
 
   useEffect(() => {
     void syncReminders(reminderItems, data.notifications);
-  }, [reminderItems, data.notifications]);
+  }, [reminderItems, data.notifications, reminderStamp]);
+
+  // Done and Snooze from a bake reminder hand the app back to us, so the step is
+  // ticked off (or pushed back ten minutes) without opening the bake by hand.
+  useEffect(() => {
+    if (!isNative()) return;
+    let off: (() => void) | null = null;
+    let cancelled = false;
+    void onReminderAction((action) => {
+      const step = parseBakeStepItemId(action.itemId);
+      if (!step) return;
+      if (action.actionId === 'done') {
+        setData((current) => ({
+          ...current,
+          bakes: current.bakes.map((entry) =>
+            entry.id === step.bakeId
+              ? {
+                  ...entry,
+                  steps: entry.steps.map((row) => (row.id === step.stepId ? { ...row, done: true } : row)),
+                }
+              : entry,
+          ),
+        }));
+        setToast('Step done');
+        return;
+      }
+      if (action.actionId === 'snooze') {
+        snoozeReminder({ id: action.itemId, title: action.title, body: action.body });
+        setReminderStamp((stamp) => stamp + 1);
+        setToast('Snoozed for 10 minutes');
+      }
+    }).then((cleanup) => {
+      if (cancelled) cleanup();
+      else off = cleanup;
+    });
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
 
   const logFeed = (input: Omit<Feeding, 'id'>) => {
     const feeding: Feeding = { ...input, id: uid('feed') };

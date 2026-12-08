@@ -7,11 +7,26 @@ export interface NotifyItem {
   title: string;
   body: string;
   at: number;
+  /** Bake steps get Done and Snooze on the notification itself; feeds are just a nudge. */
+  kind?: 'feed' | 'bake';
+  /** Set on a reminder the user pushed back, so it does not reuse the fired one's slot. */
+  snooze?: boolean;
+}
+
+export interface ReminderAction {
+  itemId: string;
+  actionId: string;
+  title: string;
+  body: string;
 }
 
 const FIRED_KEY = 'levain.fired';
+const SNOOZE_KEY = 'levain.snoozed';
 const POLL_MS = 20_000;
 const GRACE_MS = 2 * 60 * 60_000;
+/** The action group attached to bake-step notifications. */
+const ACTION_TYPE = 'bake-step';
+const SNOOZE_MINUTES = 10;
 
 export function isNative(): boolean {
   const capacitor = (globalThis as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
@@ -59,6 +74,94 @@ function saveFired(keys: Set<string>): void {
   } catch {
     /* storage blocked — reminders still work while the app is open */
   }
+}
+
+/** Bake step reminders carry their ids so a notification button can find the step again. */
+export function bakeStepItemId(bakeId: string, stepId: string): string {
+  return `bake:${bakeId}:${stepId}`;
+}
+
+export function parseBakeStepItemId(itemId: string): { bakeId: string; stepId: string } | null {
+  const match = /^bake:(.+):(.+)$/.exec(itemId);
+  return match ? { bakeId: match[1], stepId: match[2] } : null;
+}
+
+interface SnoozedReminder {
+  id: string;
+  title: string;
+  body: string;
+  at: number;
+}
+
+function readSnoozes(): SnoozedReminder[] {
+  try {
+    const raw = localStorage.getItem(SNOOZE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SnoozedReminder[]) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((entry) => typeof entry?.id === 'string' && Number.isFinite(entry?.at))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSnoozes(list: SnoozedReminder[]): void {
+  try {
+    if (list.length === 0) localStorage.removeItem(SNOOZE_KEY);
+    else localStorage.setItem(SNOOZE_KEY, JSON.stringify(list));
+  } catch {
+    /* storage blocked — the reminder still fires at its planned time */
+  }
+}
+
+/** Push a reminder back by ten minutes; it is rescheduled alongside the others. */
+export function snoozeReminder(input: { id: string; title: string; body: string; minutes?: number }): void {
+  const list = readSnoozes().filter((entry) => entry.id !== input.id);
+  list.push({
+    id: input.id,
+    title: input.title,
+    body: input.body,
+    at: Date.now() + (input.minutes ?? SNOOZE_MINUTES) * 60_000,
+  });
+  writeSnoozes(list.slice(-20));
+}
+
+async function registerActions(): Promise<void> {
+  await withNotifications<null>(async (plugin) => {
+    await plugin.registerActionTypes({
+      types: [
+        {
+          id: ACTION_TYPE,
+          actions: [
+            { id: 'done', title: 'Done' },
+            { id: 'snooze', title: `Snooze ${SNOOZE_MINUTES} min` },
+          ],
+        },
+      ],
+    });
+    return null;
+  }, null);
+}
+
+/**
+ * Runs `handler` when a reminder's own button is pressed. Android hands the app back
+ * for that, so this is only meaningful while native; it resolves to a cleanup.
+ */
+export async function onReminderAction(handler: (action: ReminderAction) => void): Promise<() => void> {
+  if (!isNative()) return () => {};
+  const module = await import('@capacitor/local-notifications');
+  const handle = await module.LocalNotifications.addListener('localNotificationActionPerformed', (payload) => {
+    const extra = payload.notification.extra as { itemId?: unknown } | undefined;
+    const itemId = typeof extra?.itemId === 'string' ? extra.itemId : '';
+    if (!itemId) return;
+    handler({
+      itemId,
+      actionId: String(payload.actionId ?? ''),
+      title: payload.notification.title ?? '',
+      body: payload.notification.body ?? '',
+    });
+  });
+  return () => void handle.remove();
 }
 
 function checkWeb(): void {
@@ -129,26 +232,41 @@ async function cancelNative(): Promise<void> {
 export async function syncReminders(items: NotifyItem[], enabled: boolean): Promise<void> {
   if (!enabled) {
     webItems = [];
+    writeSnoozes([]);
     await cancelNative();
     return;
   }
 
-  const upcoming = items.filter((item) => item.at > Date.now() - 60_000).slice(0, 64);
+  const now = Date.now();
+  // A snooze is kept only while the step it nudges is still outstanding, so ticking
+  // that step off in the app also cancels the reminder the notification pushed back.
+  const live = new Set(items.map((item) => item.id));
+  const snoozes = readSnoozes().filter((entry) => live.has(entry.id) && entry.at > now - 60_000);
+  writeSnoozes(snoozes);
+
+  const due: NotifyItem[] = [
+    ...items.filter((item) => item.at > now - 60_000),
+    ...snoozes.map((entry) => ({ ...entry, kind: 'bake' as const, snooze: true })),
+  ]
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 64);
 
   if (isNative()) {
     const permission = await notifyStatus();
     if (permission !== 'native') return;
+    await registerActions();
     await cancelNative();
-    if (upcoming.length === 0) return;
+    if (due.length === 0) return;
     await withNotifications<null>(async (plugin) => {
       await plugin.schedule({
-        notifications: upcoming.map((item) => ({
-          id: hashId(item.id),
+        notifications: due.map((item) => ({
+          id: hashId(item.snooze ? `${item.id}~${item.at}` : item.id),
           title: item.title,
           body: item.body,
           schedule: { at: new Date(item.at), allowWhileIdle: true },
           smallIcon: 'ic_stat_icon',
           iconColor: '#b0522b',
+          ...(item.kind === 'bake' ? { actionTypeId: ACTION_TYPE, extra: { itemId: item.id } } : {}),
         })),
       });
       return null;
@@ -156,6 +274,6 @@ export async function syncReminders(items: NotifyItem[], enabled: boolean): Prom
     return;
   }
 
-  webItems = upcoming;
+  webItems = due;
   startWebLoop();
 }
