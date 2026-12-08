@@ -5,7 +5,7 @@ import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
 import { authoredBulkHours, authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
 import { batchLabel } from '../lib/batch';
 import { bulkEstimate, grams } from '../lib/calc';
-import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
+import { cFromF, fFromC, formatTemp, localizeTemps, tempFromF, tempSuffix, tempToF } from '../lib/temp';
 import { makeBake } from '../lib/store';
 import {
   HOUR,
@@ -83,12 +83,12 @@ export function Bakes({
   const [planStartTouched, setPlanStartTouched] = useState(false);
   const [planRetard, setPlanRetard] = useState(12);
   const [planOvenMinutes, setPlanOvenMinutes] = useState(45);
-  const [planOvenTempC, setPlanOvenTempC] = useState(0);
+  const [planOvenTempF, setPlanOvenTempF] = useState(0);
   const [planLead, setPlanLead] = useState(5);
-  const [planDoughC, setPlanDoughC] = useState(24);
-  const [planKitchenC, setPlanKitchenC] = useState(21);
+  const [planDoughF, setPlanDoughF] = useState(75);
+  const [planKitchenF, setPlanKitchenF] = useState(70);
   const [planBulkScale, setPlanBulkScale] = useState(1);
-  const unit = data.tempUnit ?? 'c';
+  const unit = data.tempUnit ?? 'f';
   const [planRemind, setPlanRemind] = useState(notificationsOn);
 
   useEffect(() => {
@@ -113,10 +113,10 @@ export function Bakes({
     setPlanStart(planStartForLead(5));
     setPlanStartTouched(false);
     setPlanOvenMinutes(first?.bakeMinutes ?? 45);
-    setPlanOvenTempC(first?.bakeTempC ?? 0);
+    setPlanOvenTempF(first?.bakeTempF ?? 0);
     setPlanLead(5);
-    setPlanDoughC(24);
-    setPlanKitchenC(21);
+    setPlanDoughF(75);
+    setPlanKitchenF(70);
     setPlanBulkScale(1);
     setPlanRemind(notificationsOn);
     setPlanOpen(true);
@@ -126,7 +126,7 @@ export function Bakes({
     setPlanRecipeId(next.id);
     setPlanRetard(retardDefault(next));
     setPlanOvenMinutes(next.bakeMinutes ?? 45);
-    setPlanOvenTempC(next.bakeTempC ?? 0);
+    setPlanOvenTempF(next.bakeTempF ?? 0);
     setPlanBulkScale(1);
   };
 
@@ -164,7 +164,7 @@ export function Bakes({
   const authoredBulk = planRecipe ? authoredBulkHours(planRecipe) : 0;
   const bulk =
     authoredBulk > 0
-      ? bulkEstimate({ doughC: planDoughC, kitchenC: planKitchenC, authoredHours: authoredBulk })
+      ? bulkEstimate({ doughC: cFromF(planDoughF), kitchenC: cFromF(planKitchenF), authoredHours: authoredBulk })
       : null;
   const plan = planRecipe
     ? buildBakePlan({
@@ -397,9 +397,9 @@ export function Bakes({
 
         <NumField
           label="Oven temperature"
-          value={planOvenTempC ? tempFromC(planOvenTempC, unit) : 0}
+          value={planOvenTempF ? tempFromF(planOvenTempF, unit) : 0}
           suffix={tempSuffix(unit)}
-          onChange={(value) => setPlanOvenTempC(Math.round(tempToC(Math.max(0, value), unit)))}
+          onChange={(value) => setPlanOvenTempF(tempToF(Math.max(0, value), unit))}
           hint="From the recipe. Change it here and the plan shows your unit."
         />
 
@@ -432,16 +432,16 @@ export function Bakes({
         <div className="grid-2">
           <NumField
             label="Dough temp"
-            value={Math.round(tempFromC(planDoughC, unit))}
+            value={tempFromF(planDoughF, unit)}
             suffix={tempSuffix(unit)}
-            onChange={(value) => setPlanDoughC(tempToC(Math.max(0, value), unit))}
+            onChange={(value) => setPlanDoughF(tempToF(Math.max(0, value), unit))}
             hint="Taken after mixing."
           />
           <NumField
             label="Kitchen temp"
-            value={Math.round(tempFromC(planKitchenC, unit))}
+            value={tempFromF(planKitchenF, unit)}
             suffix={tempSuffix(unit)}
-            onChange={(value) => setPlanKitchenC(tempToC(Math.max(0, value), unit))}
+            onChange={(value) => setPlanKitchenF(tempToF(Math.max(0, value), unit))}
             hint="Where the dough sits."
           />
         </div>
@@ -455,7 +455,7 @@ export function Bakes({
                 <span className="result-val">{duration(authoredBulk * HOUR)}</span>
               </div>
               <div className="result-row is-strong">
-                <span className="result-key">At {formatTemp(bulk.tempC, unit)}</span>
+                <span className="result-key">At {formatTemp(fFromC(bulk.tempC), unit)}</span>
                 <span className="result-val">{duration(bulk.hours * HOUR)}</span>
               </div>
             </div>
@@ -524,8 +524,8 @@ export function Bakes({
             <div className="list card">
               {plan.rows.map((row) => {
                 const detail =
-                  row.kind === 'oven' && planOvenTempC > 0
-                    ? `${row.detail} at ${formatTemp(planOvenTempC, unit)}`
+                  row.kind === 'oven' && planOvenTempF > 0
+                    ? `${row.detail} at ${formatTemp(planOvenTempF, unit)}`
                     : row.detail;
                 return (
                 <div className="row" key={row.id}>

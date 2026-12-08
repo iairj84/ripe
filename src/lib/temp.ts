@@ -1,44 +1,56 @@
 import type { TempUnit } from '../types';
-import { cToF, fToC } from './calc';
 
 /**
- * Temperatures are stored in Celsius and shown in whatever unit is chosen, so
- * changing the setting never rewrites saved values.
+ * Temperatures are stored in Fahrenheit — this is a US kitchen first — and
+ * Celsius is a display choice. Recipes ship with the numbers a US oven dial
+ * actually has, and nothing gets converted on the way in.
  */
-export function tempFromC(celsius: number, unit: TempUnit): number {
-  return Math.round(unit === 'f' ? cToF(celsius) : celsius);
+export function cFromF(fahrenheit: number): number {
+  return ((fahrenheit - 32) * 5) / 9;
 }
 
-export function tempToC(value: number, unit: TempUnit): number {
-  return unit === 'f' ? fToC(value) : value;
+export function fFromC(celsius: number): number {
+  return (celsius * 9) / 5 + 32;
+}
+
+/** The stored Fahrenheit reading, as the chosen unit shows it. */
+export function tempFromF(fahrenheit: number, unit: TempUnit): number {
+  return Math.round(unit === 'c' ? cFromF(fahrenheit) : fahrenheit);
+}
+
+/** A reading typed in the chosen unit, back to stored Fahrenheit. */
+export function tempToF(value: number, unit: TempUnit): number {
+  return Math.round(unit === 'c' ? fFromC(value) : value);
 }
 
 export function tempSuffix(unit: TempUnit): string {
-  return unit === 'f' ? '°F' : '°C';
+  return unit === 'c' ? '°C' : '°F';
 }
 
-/** "250 °C" or "482 °F"; null when there is nothing to show. */
-export function formatTemp(celsius: number | undefined | null, unit: TempUnit): string | null {
-  if (celsius === undefined || celsius === null || !Number.isFinite(celsius)) return null;
-  return `${tempFromC(celsius, unit)} ${tempSuffix(unit)}`;
+/** "475 °F" or "246 °C"; null when there is nothing to show. */
+export function formatTemp(fahrenheit: number | undefined | null, unit: TempUnit): string | null {
+  if (fahrenheit === undefined || fahrenheit === null || !Number.isFinite(fahrenheit)) return null;
+  return `${tempFromF(fahrenheit, unit)} ${tempSuffix(unit)}`;
 }
 
-/** Matches a temperature written into prose, e.g. "96°C" or "482 °F". */
+/** Matches a temperature written into prose, e.g. "205 °F" or "96°C". */
 const TEMP_IN_PROSE = /(-?\d+(?:\.\d+)?)\s*°\s*([CF])\b/g;
 
 /**
- * Notes and step text are written once, in Celsius, and read in the chosen
- * unit: "internal 96°C" becomes "internal 205 °F" without a second copy.
+ * Notes are written once, in Fahrenheit, and read in the chosen unit, so
+ * "internal 205 °F" reads as "internal 96 °C" in Celsius. Notes a user wrote in
+ * Celsius still read correctly in Fahrenheit for the same reason.
  */
 export function localizeTemps(text: string, unit: TempUnit): string {
   if (!text) return text;
   return text.replace(TEMP_IN_PROSE, (match, value: string, scale: string) => {
-    const celsius = scale === 'F' ? fToC(Number(value)) : Number(value);
-    return formatTemp(celsius, unit) ?? match;
+    if (unit === 'c' && scale === 'F') return formatTemp(Number(value), 'c') ?? match;
+    if (unit === 'f' && scale === 'C') return formatTemp(fFromC(Number(value)), 'f') ?? match;
+    return match;
   });
 }
 
-/** "24–26 °C" */
-export function formatTempRange(lowC: number, highC: number, unit: TempUnit): string {
-  return `${tempFromC(lowC, unit)}–${tempFromC(highC, unit)} ${tempSuffix(unit)}`;
+/** "75–79 °F" */
+export function formatTempRange(lowF: number, highF: number, unit: TempUnit): string {
+  return `${tempFromF(lowF, unit)}–${tempFromF(highF, unit)} ${tempSuffix(unit)}`;
 }

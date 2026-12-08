@@ -1,6 +1,6 @@
-import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, StarterStorage } from '../types';
+import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, RecipeStep, StarterStorage } from '../types';
 import { HOUR } from './time';
-import { PACK_RECIPES, PACK_VERSION, clonePackRecipes, upgradePackNotes } from '../data/recipes';
+import { PACK_RECIPES, PACK_VERSION, clonePackRecipes, upgradePackNotes, upgradePackTemps } from '../data/recipes';
 
 const KEY = 'levain.v1';
 
@@ -44,9 +44,26 @@ export function seedData(): AppData {
     recipes: clonePackRecipes(),
     bakes: [],
     notifications: false,
-    tempUnit: 'c',
+    tempUnit: 'f',
     packVersion: PACK_VERSION,
     removedPackRecipes: [],
+  };
+}
+
+/** A saved recipe from before the app stored Fahrenheit: oven temperatures in Celsius. */
+type LegacyRecipe = Omit<Recipe, 'steps'> & { bakeTempC?: number; steps: (RecipeStep & { tempC?: number })[] };
+
+/** Moves those Celsius readings onto the stored Fahrenheit fields, exactly once. */
+function fromCelsius(recipe: LegacyRecipe): Recipe {
+  const { bakeTempC, steps, ...rest } = recipe;
+  const asF = (celsius: number) => Math.round((celsius * 9) / 5 + 32);
+  return {
+    ...(rest as Recipe),
+    ...(rest.bakeTempF === undefined && typeof bakeTempC === 'number' ? { bakeTempF: asF(bakeTempC) } : {}),
+    steps: steps.map(({ tempC, ...step }) => ({
+      ...step,
+      ...(step.tempF === undefined && typeof tempC === 'number' ? { tempF: asF(tempC) } : {}),
+    })),
   };
 }
 
@@ -70,8 +87,8 @@ function normalize(data: Partial<AppData>): AppData {
   // The pack is merged by version: new formulas are added, deletions stay deleted,
   // and recipes saved before the pack existed are matched by name so they are not doubled.
   const removedPack = Array.isArray(data.removedPackRecipes) ? data.removedPackRecipes : [];
-  const savedRecipes = Array.isArray(data.recipes) ? data.recipes : [];
-  const recipes = savedRecipes.length ? savedRecipes : clonePackRecipes();
+  const savedRecipes = Array.isArray(data.recipes) ? (data.recipes as unknown as LegacyRecipe[]) : [];
+  const recipes = savedRecipes.length ? savedRecipes.map(fromCelsius) : clonePackRecipes();
   const presentIds = new Set(recipes.map((recipe) => recipe.id));
   const presentNames = new Set(recipes.map((recipe) => recipe.name.trim().toLowerCase()));
   const merged =
@@ -84,10 +101,11 @@ function normalize(data: Partial<AppData>): AppData {
         )
       : [];
 
-  // An upgrade also tidies the prose of pack recipes that are still as shipped.
-  // It only rewrites text that still matches what an earlier pack shipped, so it
-  // runs on every load and needs no version of its own.
-  const current = recipes.map(upgradePackNotes);
+  // An upgrade also tidies the prose and the oven temperatures of pack recipes
+  // that are still as shipped. It only rewrites text and numbers that still
+  // match what an earlier pack shipped, so it runs on every load and needs no
+  // version of its own.
+  const current = recipes.map(upgradePackNotes).map(upgradePackTemps);
 
   // Recipes saved before a field existed pick up the pack's value once; anything
   // the user has set is left alone.
@@ -98,7 +116,7 @@ function normalize(data: Partial<AppData>): AppData {
     if (!source) return recipe;
     const next = { ...recipe };
     if (next.bakeMinutes === undefined && source.bakeMinutes !== undefined) next.bakeMinutes = source.bakeMinutes;
-    if (next.bakeTempC === undefined && source.bakeTempC !== undefined) next.bakeTempC = source.bakeTempC;
+    if (next.bakeTempF === undefined && source.bakeTempF !== undefined) next.bakeTempF = source.bakeTempF;
     return next;
   });
 
@@ -114,7 +132,7 @@ function normalize(data: Partial<AppData>): AppData {
     recipes: [...filled, ...merged],
     bakes: Array.isArray(data.bakes) ? data.bakes : [],
     notifications: Boolean(data.notifications),
-    tempUnit: data.tempUnit === 'f' ? 'f' : 'c',
+    tempUnit: data.tempUnit === 'c' ? 'c' : 'f',
     packVersion: Math.max(data.packVersion ?? 0, PACK_VERSION),
     removedPackRecipes: removedPack,
   };

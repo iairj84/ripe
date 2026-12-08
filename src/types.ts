@@ -3,7 +3,7 @@ export type FeedingKind = 'regular' | 'peak' | 'refresh';
 /** Where the jar is kept. The feeding rhythm and the reminder wording follow it. */
 export type StarterStorage = 'counter' | 'fridge';
 
-/** A display preference only: every temperature is stored in Celsius. */
+/** Fahrenheit is the stored unit; Celsius is a display preference. */
 export type TempUnit = 'c' | 'f';
 
 /** A jar you keep the starter in, weighed empty so the scale can tell you how much starter is inside. */
@@ -53,8 +53,8 @@ export interface RecipeStep {
   label: string;
   minutes: number;
   note: string;
-  /** Oven temperature in Celsius for this step, e.g. the second stage of a two-stage bake. */
-  tempC?: number;
+  /** Oven temperature in Fahrenheit for this step, e.g. the second stage of a two-stage bake. */
+  tempF?: number;
   /** How many times the step happens, e.g. four sets of stretch and folds. */
   repeat?: number;
   /** Minutes between repeats. Ignored when repeat is 1. */
@@ -76,8 +76,8 @@ export interface Recipe {
   createdAt: string;
   /** Minutes in the oven, so the planner does not have to guess 45. */
   bakeMinutes?: number;
-  /** Oven temperature in Celsius; shown in the unit picked in settings. */
-  bakeTempC?: number;
+  /** Oven temperature in Fahrenheit; shown in the unit picked in settings. */
+  bakeTempF?: number;
   /**
    * How much of the formula you last picked on the recipe sheet (0.5 = half, 2 = double).
    * The detail sheet and the planner both scale their amounts by it; the schedule never moves.
@@ -117,7 +117,7 @@ export interface AppData {
   packVersion?: number;
   /** Pack recipes the user deleted, so an upgrade does not bring them back. */
   removedPackRecipes?: string[];
-  /** Celsius or Fahrenheit, for every temperature the app shows. */
+  /** Fahrenheit unless the kitchen is set to Celsius; every temperature is stored in Fahrenheit. */
   tempUnit?: TempUnit;
 }
 

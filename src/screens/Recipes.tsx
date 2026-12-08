@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppData, Recipe, RecipeStep, TempUnit } from '../types';
 import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
 import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
-import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
+import { formatTemp, localizeTemps, tempFromF, tempSuffix, tempToF } from '../lib/temp';
 import { BATCH_SCALES, batchLabel, batchOf } from '../lib/batch';
 import { uid } from '../lib/store';
 import { nowIso } from '../lib/time';
@@ -58,7 +58,7 @@ export function Recipes({
   const [editing, setEditing] = useState<Recipe | null>(null);
 
   const recipe = data.recipes.find((entry) => entry.id === detailId) ?? null;
-  const unit: TempUnit = data.tempUnit ?? 'c';
+  const unit: TempUnit = data.tempUnit ?? 'f';
   // The batch is saved on the recipe, so the planner weighs out the same amounts.
   const scale = recipe ? batchOf(recipe) : 1;
   const scaled = (grams: number) => Math.round(grams * scale);
@@ -181,11 +181,11 @@ export function Recipes({
                 <span className="result-key">Salt</span>
                 <span className="result-val">{scaled((recipe.flourTotal * recipe.saltPercent) / 100)} g</span>
               </div>
-              {(recipe.bakeMinutes || recipe.bakeTempC) && (
+              {(recipe.bakeMinutes || recipe.bakeTempF) && (
                 <div className="result-row">
                   <span className="result-key">In the oven</span>
                   <span className="result-val">
-                    {[recipe.bakeMinutes ? `${recipe.bakeMinutes} min` : null, formatTemp(recipe.bakeTempC, unit)]
+                    {[recipe.bakeMinutes ? `${recipe.bakeMinutes} min` : null, formatTemp(recipe.bakeTempF, unit)]
                       .filter(Boolean)
                       .join(' at ')}
                   </span>
@@ -232,7 +232,7 @@ export function Recipes({
                     <span className="step-index">{step.minutes >= 0 ? offsetLabel(step.minutes) : ''}</span>
                     <span className="step-main">
                       <span className="step-label">{step.label || 'Untitled step'}</span>
-                      {step.tempC ? <span className="step-temp">{formatTemp(step.tempC, unit)}</span> : null}
+                      {step.tempF ? <span className="step-temp">{formatTemp(step.tempF, unit)}</span> : null}
                       {step.note && <span className="step-note">{localizeTemps(step.note, unit)}</span>}
                     </span>
                   </div>
@@ -356,7 +356,7 @@ function RecipeEditor({
                 ...draft,
                 name: draft.name.trim(),
                 bakeMinutes: draft.bakeMinutes && draft.bakeMinutes > 0 ? draft.bakeMinutes : undefined,
-                bakeTempC: draft.bakeTempC && draft.bakeTempC > 0 ? Math.round(draft.bakeTempC) : undefined,
+                bakeTempF: draft.bakeTempF && draft.bakeTempF > 0 ? Math.round(draft.bakeTempF) : undefined,
               })
             }
           >
@@ -396,9 +396,9 @@ function RecipeEditor({
         />
         <NumField
           label="Oven temperature"
-          value={draft.bakeTempC ? tempFromC(draft.bakeTempC, unit) : 0}
+          value={draft.bakeTempF ? tempFromF(draft.bakeTempF, unit) : 0}
           suffix={tempSuffix(unit)}
-          onChange={(value) => patch({ bakeTempC: Math.round(tempToC(Math.max(0, value), unit)) })}
+          onChange={(value) => patch({ bakeTempF: tempToF(Math.max(0, value), unit) })}
           hint={`From the recipe; shown in ${tempSuffix(unit)}.`}
         />
       </div>
@@ -497,12 +497,12 @@ function RecipeEditor({
                   className="field-input narrow"
                   type="number"
                   min={0}
-                  value={step.tempC ? tempFromC(step.tempC, unit) : ''}
+                  value={step.tempF ? tempFromF(step.tempF, unit) : ''}
                   placeholder="—"
                   onChange={(event) => {
                     const value = Math.round(Number(event.target.value) || 0);
                     const next = draft.steps.slice();
-                    next[index] = { ...step, tempC: value > 0 ? Math.round(tempToC(value, unit)) : undefined };
+                    next[index] = { ...step, tempF: value > 0 ? tempToF(value, unit) : undefined };
                     patch({ steps: next });
                   }}
                 />

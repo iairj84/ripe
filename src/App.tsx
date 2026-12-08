@@ -573,15 +573,16 @@ export default function App() {
         <div className="field">
           <span className="field-label">Temperature</span>
           <Segmented
-            value={data.tempUnit ?? 'c'}
+            value={data.tempUnit ?? 'f'}
             onChange={(next) => setData((current) => ({ ...current, tempUnit: next }))}
             options={[
-              { value: 'c', label: 'Celsius' },
               { value: 'f', label: 'Fahrenheit' },
+              { value: 'c', label: 'Celsius' },
             ]}
           />
           <span className="field-hint">
-            Used by recipes, the planner and the calculators — and remembered, so you set it once.
+            Fahrenheit unless you pick Celsius. Recipes are written in °F and converted for display — remembered, so you
+            set it once.
           </span>
         </div>
         <div className="divider" />

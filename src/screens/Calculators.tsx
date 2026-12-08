@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AppData, TempUnit } from '../types';
 import { NumField, Segmented } from '../components/ui';
-import { formatTemp, formatTempRange, tempFromC, tempSuffix, tempToC } from '../lib/temp';
+import { cFromF, formatTemp, formatTempRange, tempFromF, tempSuffix, tempToF } from '../lib/temp';
 import {
   calcDough,
   calcFeed,
@@ -27,7 +27,7 @@ const RATIOS: [number, number, number][] = [
 
 export function Calculators({ data, onTempUnit }: { data: AppData; onTempUnit: (unit: TempUnit) => void }) {
   const [mode, setMode] = useState<Mode>('dough');
-  const unit: TempUnit = data.tempUnit ?? 'c';
+  const unit: TempUnit = data.tempUnit ?? 'f';
 
   return (
     <div className="screen">
@@ -147,7 +147,7 @@ function DoughCalc({ unit }: { unit: TempUnit }) {
           </div>
         </div>
         <p className="hint-line">
-          Ripens in 4–6 h at {formatTempRange(24, 26, unit)}. Use it when domed and just past its peak.
+          Ripens in 4–6 h at {formatTempRange(75, 79, unit)}. Use it when domed and just past its peak.
         </p>
       </div>
     </div>
@@ -301,21 +301,23 @@ function HydrationCalc() {
   );
 }
 
-const TEMP_ROWS = [4, 18, 21, 24, 27, 30];
+/** The temperatures a kitchen actually passes through, in Fahrenheit. */
+const TEMP_ROWS_F = [40, 65, 70, 75, 80, 85];
 
 function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit) => void }) {
-  // The value is kept in Celsius, so flipping the unit converts the reading instead of relabelling it.
-  const [tempC, setTempC] = useState(24);
+  // Readings are stored in Fahrenheit; the fermentation maths works in Celsius.
+  const [tempF, setTempF] = useState(75);
 
-  const bulk = fermentTiming({ tempC, referenceHours: 4.5 });
-  const levain = fermentTiming({ tempC, referenceHours: 5 });
+  const bulk = fermentTiming({ tempC: cFromF(tempF), referenceHours: 4.5 });
+  const levain = fermentTiming({ tempC: cFromF(tempF), referenceHours: 5 });
 
-  // Mixing four things at four temperatures: the water takes the balance.
-  const [targetC, setTargetC] = useState(24);
-  const [flourC, setFlourC] = useState(21);
-  const [roomC, setRoomC] = useState(22);
-  const [levainC, setLevainC] = useState(24);
-  const waterC = waterTempFor({ targetC, flourC, roomC, starterC: levainC });
+  // Mixing four things at four temperatures: the water takes the balance. The
+  // four-part sum works in whichever unit all four readings share.
+  const [targetF, setTargetF] = useState(75);
+  const [flourF, setFlourF] = useState(70);
+  const [roomF, setRoomF] = useState(72);
+  const [levainF, setLevainF] = useState(75);
+  const waterF = waterTempFor({ targetC: targetF, flourC: flourF, roomC: roomF, starterC: levainF });
 
   return (
     <div className="stack">
@@ -323,21 +325,21 @@ function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit)
         value={unit}
         onChange={onUnit}
         options={[
-          { value: 'c', label: 'Celsius' },
           { value: 'f', label: 'Fahrenheit' },
+          { value: 'c', label: 'Celsius' },
         ]}
       />
 
       <NumField
         label="Dough temperature"
-        value={tempFromC(tempC, unit)}
+        value={tempFromF(tempF, unit)}
         suffix={tempSuffix(unit)}
-        onChange={(value) => setTempC(tempToC(value, unit))}
+        onChange={(value) => setTempF(tempToF(value, unit))}
         hint="The unit is remembered across the app."
       />
 
       <div className="result-card">
-        <h3>{formatTemp(tempC, unit)}</h3>
+        <h3>{formatTemp(tempF, unit)}</h3>
         <p className="big-result">{duration(bulk.hours * 3_600_000)}</p>
         <p className="note">Bulk ferment, from mixing to shaping, at this dough temperature.</p>
         <div className="summary-box">
@@ -346,7 +348,7 @@ function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit)
             <span className="result-val">{duration(levain.hours * 3_600_000)}</span>
           </div>
           <div className="result-row">
-            <span className="result-key">Speed vs {formatTemp(24, unit)}</span>
+            <span className="result-key">Speed vs {formatTemp(75, unit)}</span>
             <span className="result-val">{round(bulk.factor, 2)}×</span>
           </div>
         </div>
@@ -355,16 +357,18 @@ function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit)
       <div className="result-card">
         <h3>How the clock moves</h3>
         <div className="summary-box">
-          {TEMP_ROWS.map((row) => (
+          {TEMP_ROWS_F.map((row) => (
             <div className="result-row" key={row}>
               <span className="result-key">{formatTemp(row, unit)}</span>
-              <span className="result-val">{duration(fermentTiming({ tempC: row }).hours * 3_600_000)}</span>
+              <span className="result-val">
+                {duration(fermentTiming({ tempC: cFromF(row) }).hours * 3_600_000)}
+              </span>
             </div>
           ))}
         </div>
         <p className="hint-line">
           Rule of thumb: fermentation roughly doubles in speed for each {unit === 'f' ? '18 °F' : '10 °C'}, so the same
-          dough is about twice as fast at {formatTemp(28, unit)} as at {formatTemp(18, unit)}. Your starter, flour and
+          dough is about twice as fast at {formatTemp(82, unit)} as at {formatTemp(64, unit)}. Your starter, flour and
           shaping set the real clock.
         </p>
       </div>
@@ -374,31 +378,31 @@ function TimingCalc({ unit, onUnit }: { unit: TempUnit; onUnit: (unit: TempUnit)
         <div className="grid-2">
           <NumField
             label="Dough target"
-            value={Math.round(tempFromC(targetC, unit))}
+            value={tempFromF(targetF, unit)}
             suffix={tempSuffix(unit)}
-            onChange={(value) => setTargetC(tempToC(Math.max(0, value), unit))}
+            onChange={(value) => setTargetF(tempToF(Math.max(0, value), unit))}
           />
           <NumField
             label="Flour"
-            value={Math.round(tempFromC(flourC, unit))}
+            value={tempFromF(flourF, unit)}
             suffix={tempSuffix(unit)}
-            onChange={(value) => setFlourC(tempToC(Math.max(0, value), unit))}
+            onChange={(value) => setFlourF(tempToF(Math.max(0, value), unit))}
           />
           <NumField
             label="Kitchen"
-            value={Math.round(tempFromC(roomC, unit))}
+            value={tempFromF(roomF, unit)}
             suffix={tempSuffix(unit)}
-            onChange={(value) => setRoomC(tempToC(Math.max(0, value), unit))}
+            onChange={(value) => setRoomF(tempToF(Math.max(0, value), unit))}
           />
           <NumField
             label="Levain"
-            value={Math.round(tempFromC(levainC, unit))}
+            value={tempFromF(levainF, unit)}
             suffix={tempSuffix(unit)}
-            onChange={(value) => setLevainC(tempToC(Math.max(0, value), unit))}
+            onChange={(value) => setLevainF(tempToF(Math.max(0, value), unit))}
           />
         </div>
-        <p className="big-result">{formatTemp(waterC, unit)}</p>
-        <p className="note">Weigh the water at this temperature and the mixed dough lands at {formatTemp(targetC, unit)}.</p>
+        <p className="big-result">{formatTemp(waterF, unit)}</p>
+        <p className="note">Weigh the water at this temperature and the mixed dough lands at {formatTemp(targetF, unit)}.</p>
         <p className="hint-line">
           Four-part rule of thumb: water = 4 × dough − (flour + kitchen + levain). It ignores mixer friction, so check the
           dough once and adjust next time.

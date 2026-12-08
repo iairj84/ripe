@@ -8,22 +8,22 @@ import type { Recipe, RecipeStep } from '../types';
  * (or name) is missing, skipping the ones the user deleted. To publish a new
  * recipe, add it here and raise `PACK_VERSION`.
  */
-export const PACK_VERSION = 3;
+export const PACK_VERSION = 4;
 
 export const PACK_ID_PREFIX = 'pack_';
 
 /** Fixed so pack recipes sort and look the same on every install. */
 const PACK_CREATED = '2026-01-01T00:00:00.000Z';
 
-type PackStep = [label: string, minutes: number, note?: string, tempC?: number, repeat?: number, everyMinutes?: number];
+type PackStep = [label: string, minutes: number, note?: string, tempF?: number, repeat?: number, everyMinutes?: number];
 
 function steps(slug: string, list: PackStep[]): RecipeStep[] {
-  return list.map(([label, minutes, note = '', tempC, repeat, everyMinutes], index) => ({
+  return list.map(([label, minutes, note = '', tempF, repeat, everyMinutes], index) => ({
     id: `step_${slug}_${index + 1}`,
     label,
     minutes,
     note,
-    ...(tempC && tempC > 0 ? { tempC } : {}),
+    ...(tempF && tempF > 0 ? { tempF } : {}),
     ...(repeat && repeat > 1 ? { repeat, everyMinutes: everyMinutes ?? 30 } : {}),
   }));
 }
@@ -46,13 +46,14 @@ function packRecipe(
     steps: steps(slug, input.steps),
     notes: input.notes,
     bakeMinutes: input.bakeMinutes,
-    bakeTempC: input.bakeTempC,
+    bakeTempF: input.bakeTempF,
   };
 }
 
 /**
- * Oven temperatures live on the recipe (`bakeTempC`) and on the bake steps, so
- * they can be shown in either unit. Prose says what to do, not how hot.
+ * Oven temperatures live on the recipe (`bakeTempF`) and on the bake steps, in
+ * the numbers a US oven dial has. Prose says what to do, not how hot, so the
+ * same recipe reads correctly in Celsius without a second copy.
  */
 export const PACK_RECIPES: Recipe[] = [
   packRecipe('country-loaf', {
@@ -69,7 +70,7 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'The house loaf. One overnight retard and it bakes before work.',
     bakeMinutes: 45,
-    bakeTempC: 250,
+    bakeTempF: 475,
     steps: [
       ['Autolyse', 0, 'Flour and water only. Rest, covered.'],
       ['Add starter & salt', 45, 'Squish through until smooth.'],
@@ -79,8 +80,8 @@ export const PACK_RECIPES: Recipe[] = [
       ['Pre-shape', 285, 'Light, on an unfloured bench.'],
       ['Shape & into banneton', 315, ''],
       ['Cold retard', 345, 'Fridge overnight.'],
-      ['Bake covered', 1095, 'Lid on, 20 min.', 250],
-      ['Bake uncovered', 1115, 'Lid off, 20–25 min, until deep brown.', 230],
+      ['Bake covered', 1095, 'Lid on, 20 min.', 475],
+      ['Bake uncovered', 1115, 'Lid off, 20–25 min, until deep brown.', 450],
     ],
   }),
 
@@ -99,7 +100,7 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'Sticky. Wet hands beat flour.',
     bakeMinutes: 44,
-    bakeTempC: 250,
+    bakeTempF: 475,
     steps: [
       ['Autolyse', 0, 'Hold back 50 g of the water.'],
       ['Add levain', 60, 'Mix, then rest 20 min.'],
@@ -109,8 +110,8 @@ export const PACK_RECIPES: Recipe[] = [
       ['Fold 3', 170, ''],
       ['Pre-shape', 330, 'Very gently.'],
       ['Shape & cold retard', 360, '12–16 h in the fridge.'],
-      ['Bake covered', 1200, 'Lid on, or a tray of steam, 22 min.', 250],
-      ['Bake uncovered', 1222, 'Lid off, 22 min, until deep brown.', 230],
+      ['Bake covered', 1200, 'Lid on, or a tray of steam, 22 min.', 475],
+      ['Bake uncovered', 1222, 'Lid off, 22 min, until deep brown.', 450],
     ],
   }),
 
@@ -128,14 +129,14 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'Kids’ toast loaf. Soft crumb for three days. Baked in a 900 g tin.',
     bakeMinutes: 40,
-    bakeTempC: 200,
+    bakeTempF: 400,
     steps: [
       ['Mix everything', 0, 'No autolyse needed with whole wheat.'],
       ['Bulk', 60, 'Covered, warm spot.'],
       ['Fold', 90, ''],
       ['Shape into tin', 240, 'Lightly oil the tin.'],
       ['Proof', 270, 'Until just proud of the rim.'],
-      ['Bake', 450, 'Internal 96°C, then cool in the tin.', 200],
+      ['Bake', 450, 'Internal 205 °F, then cool in the tin.', 400],
     ],
   }),
 
@@ -150,14 +151,14 @@ export const PACK_RECIPES: Recipe[] = [
     flourBlend: [{ name: 'Bread flour', percent: 100 }],
     notes: 'Olive oil, flaky salt, rosemary. Bakes in a tray.',
     bakeMinutes: 22,
-    bakeTempC: 230,
+    bakeTempF: 450,
     steps: [
       ['Mix', 0, 'Shaggy is fine.'],
       ['Fold 1', 45, ''],
       ['Fold 2', 75, ''],
       ['Fold 3', 105, ''],
       ['Into oiled tray', 180, 'Dimple generously.'],
-      ['Bake', 300, 'Until puffed and golden at the edges.', 230],
+      ['Bake', 300, 'Until puffed and golden at the edges.', 450],
     ],
   }),
 
@@ -173,7 +174,7 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       'Four 220 g balls. A day in the fridge makes them easier to open. Bake on a preheated steel or in a very hot oven.',
     bakeMinutes: 7,
-    bakeTempC: 250,
+    bakeTempF: 500,
     steps: [
       ['Mix', 0, 'Everything together, then rest.'],
       ['Fold 1', 30, ''],
@@ -181,7 +182,7 @@ export const PACK_RECIPES: Recipe[] = [
       ['Fold 3', 90, 'Dough should be smooth.'],
       ['Ball into four', 180, 'Tight balls, seam down, oiled tray.'],
       ['Cold retard', 240, '24 h in the fridge, covered.'],
-      ['Bake', 1680, 'Take out 1 h before baking. 6–8 min each.', 250],
+      ['Bake', 1680, 'Take out 1 h before baking. 6–8 min each.', 500],
     ],
   }),
 
@@ -199,7 +200,7 @@ export const PACK_RECIPES: Recipe[] = [
     ],
     notes: 'Three 330 g baguettes, same day. Shape gently or the crumb goes tight.',
     bakeMinutes: 24,
-    bakeTempC: 250,
+    bakeTempF: 475,
     steps: [
       ['Autolyse', 0, 'Flour and water only, 30 min.'],
       ['Add levain & salt', 40, 'Mix until it comes together.'],
@@ -209,8 +210,8 @@ export const PACK_RECIPES: Recipe[] = [
       ['Divide & pre-shape', 240, 'Three pieces, 20 min rest.'],
       ['Shape', 270, 'Long and gentle.'],
       ['Proof', 300, 'Seam down on a couche.'],
-      ['Bake with steam', 420, 'Score, then steam, 12 min.', 250],
-      ['Bake dry', 432, 'Vent the steam, 10–12 min, until deep brown.', 230],
+      ['Bake with steam', 420, 'Score, then steam, 12 min.', 475],
+      ['Bake dry', 432, 'Vent the steam, 10–12 min, until deep brown.', 450],
     ],
   }),
 
@@ -229,13 +230,13 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       '80% rye in a loaf tin. Dense, sour and keeps for a week. Cool completely before slicing or it gums up.',
     bakeMinutes: 50,
-    bakeTempC: 200,
+    bakeTempF: 400,
     steps: [
       ['Mix', 0, 'Rye is sticky — mix with a wet hand.'],
       ['Bulk', 60, 'Covered, no folds needed.'],
       ['Into the tin', 180, 'Smooth the top with wet fingers.'],
       ['Proof', 240, 'Until it just reaches the rim.'],
-      ['Bake', 360, 'Cool in the tin before turning out.', 200],
+      ['Bake', 360, 'Cool in the tin before turning out.', 400],
     ],
   }),
 
@@ -251,12 +252,12 @@ export const PACK_RECIPES: Recipe[] = [
     notes:
       'The levain here is the discard itself — 200 g straight from the jar. Add a splash of olive oil and flaky salt on top. Bake until the edges brown.',
     bakeMinutes: 20,
-    bakeTempC: 180,
+    bakeTempF: 350,
     steps: [
       ['Mix', 0, 'Discard, flour, salt and a glug of oil.'],
       ['Rest', 30, ''],
       ['Roll thin', 45, 'As thin as you can, on parchment.'],
-      ['Bake', 60, 'On parchment, 18–22 min.', 180],
+      ['Bake', 60, 'On parchment, 18–22 min.', 350],
     ],
   }),
 ];
@@ -276,6 +277,30 @@ export function packIdForName(name: string): string | null {
   if (!wanted) return null;
   return PACK_RECIPES.find((recipe) => recipe.name.trim().toLowerCase() === wanted)?.id ?? null;
 }
+
+/** A pack recipe saved before ids existed still matches the pack by name. */
+function packSource(recipe: Recipe): Recipe | undefined {
+  return (
+    PACK_RECIPES.find((entry) => entry.id === recipe.id) ??
+    PACK_RECIPES.find((entry) => entry.name.trim().toLowerCase() === recipe.name.trim().toLowerCase())
+  );
+}
+
+/**
+ * The oven temperatures pack version 3 carried, in Celsius. An install that
+ * still has that exact number picks up the Fahrenheit value the recipe ships
+ * with now; a temperature the user set themselves is left alone.
+ */
+export const PACK_TEMP_V3: Record<string, { bakeC?: number; stepsC?: Record<string, number> }> = {
+  'pack_country-loaf': { bakeC: 250, stepsC: { 'Bake covered': 250, 'Bake uncovered': 230 } },
+  'pack_high-hydration-batard': { bakeC: 250, stepsC: { 'Bake covered': 250, 'Bake uncovered': 230 } },
+  'pack_whole-wheat-sandwich': { bakeC: 200, stepsC: { Bake: 200 } },
+  'pack_focaccia': { bakeC: 230, stepsC: { Bake: 230 } },
+  'pack_pizza-dough': { bakeC: 250, stepsC: { Bake: 250 } },
+  'pack_baguettes': { bakeC: 250, stepsC: { 'Bake with steam': 250, 'Bake dry': 230 } },
+  'pack_rye-loaf': { bakeC: 200, stepsC: { Bake: 200 } },
+  'pack_discard-crackers': { bakeC: 180, stepsC: { Bake: 180 } },
+};
 
 /**
  * The text pack version 2 shipped, where the oven temperature was written into
@@ -336,18 +361,17 @@ export const PACK_TEXT_V2: Record<string, PackTextUpgrade> = {
 };
 
 /**
- * Brings a saved pack recipe up to the current text: the temperatures the
- * recipe itself now carries come out of the prose, and a two-stage bake becomes
- * two steps with their own oven temperature.
+ * The text pack version 3 shipped: oven temperatures already out of the prose,
+ * but the one temperature that is not an oven setting still written in Celsius.
  */
-export function upgradePackNotes(recipe: Recipe): Recipe {
-  // Recipes merged before ids existed match the pack by name, and their steps
-  // have their own ids, so the shipped text is the only thing in common.
-  const source =
-    PACK_RECIPES.find((entry) => entry.id === recipe.id) ??
-    PACK_RECIPES.find((entry) => entry.name.trim().toLowerCase() === recipe.name.trim().toLowerCase());
-  const legacy = source ? PACK_TEXT_V2[source.id] : undefined;
-  if (!source || !legacy) return recipe;
+export const PACK_TEXT_V3: Record<string, PackTextUpgrade> = {
+  'pack_whole-wheat-sandwich': {
+    steps: { 'step_whole-wheat-sandwich_6': 'Internal 96°C, then cool in the tin.' },
+  },
+};
+
+/** Applies one generation of shipped prose to a recipe, if it still matches exactly. */
+function applyPackText(recipe: Recipe, source: Recipe, legacy: PackTextUpgrade): Recipe {
   const legacySteps = legacy.steps ?? {};
 
   let touched = false;
@@ -371,7 +395,7 @@ export function upgradePackNotes(recipe: Recipe): Recipe {
       label: fresh.label,
       minutes: fresh.minutes,
       note: fresh.note,
-      ...(fresh.tempC === undefined ? {} : { tempC: fresh.tempC }),
+      ...(fresh.tempF === undefined ? {} : { tempF: fresh.tempF }),
     };
   });
 
@@ -392,4 +416,55 @@ export function upgradePackNotes(recipe: Recipe): Recipe {
   }
 
   return { ...recipe, notes, steps: merged };
+}
+
+/**
+ * Brings a saved pack recipe up to the current text. Each generation is tried
+ * in order, and every table only matches strings the pack itself shipped, so a
+ * recipe the user has edited is never rewritten.
+ */
+export function upgradePackNotes(recipe: Recipe): Recipe {
+  const source = packSource(recipe);
+  if (!source) return recipe;
+  return [PACK_TEXT_V2, PACK_TEXT_V3].reduce(
+    (current, table) => {
+      const legacy = table[source.id];
+      return legacy ? applyPackText(current, source, legacy) : current;
+    },
+    recipe,
+  );
+}
+
+/**
+ * Brings a saved pack recipe's oven temperatures onto the Fahrenheit numbers it
+ * ships with, but only where they still equal the Celsius value version 3 gave.
+ */
+export function upgradePackTemps(recipe: Recipe): Recipe {
+  const source = packSource(recipe);
+  const legacy = source ? PACK_TEMP_V3[source.id] : undefined;
+  if (!source || !legacy) return recipe;
+  const asF = (celsius: number) => Math.round((celsius * 9) / 5 + 32);
+
+  let touched = false;
+  let bakeTempF = recipe.bakeTempF;
+  if (
+    legacy.bakeC !== undefined &&
+    recipe.bakeTempF === asF(legacy.bakeC) &&
+    source.bakeTempF !== undefined &&
+    source.bakeTempF !== recipe.bakeTempF
+  ) {
+    bakeTempF = source.bakeTempF;
+    touched = true;
+  }
+
+  const steps = recipe.steps.map((step) => {
+    const oldC = legacy.stepsC?.[step.label];
+    if (oldC === undefined || step.tempF !== asF(oldC)) return step;
+    const fresh = source.steps.find((entry) => entry.label === step.label && entry.tempF !== undefined);
+    if (!fresh?.tempF || fresh.tempF === step.tempF) return step;
+    touched = true;
+    return { ...step, tempF: fresh.tempF };
+  });
+
+  return touched ? { ...recipe, bakeTempF, steps } : recipe;
 }
