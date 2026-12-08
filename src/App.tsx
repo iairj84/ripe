@@ -510,6 +510,7 @@ export default function App() {
             onAdd={addBake}
             onUpdate={updateBake}
             onDelete={removeBake}
+            onSaveRecipe={saveRecipe}
           />
         )}
         {tab === 'recipes' && (

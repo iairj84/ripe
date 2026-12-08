@@ -61,6 +61,10 @@ export interface BakePlan {
   /** The batch saved on the recipe, so the amounts in the plan match the recipe sheet. */
   batch: number;
   levain: { keep: number; flour: number; water: number; total: number };
+  /** The starter percentage the plan runs on, after any change you made here. */
+  starterPercent: number;
+  /** The recipe's own starter percentage, so the plan can show what it changed. */
+  authoredStarterPercent: number;
   rows: PlanRow[];
   startInPast: boolean;
   /** The starter feed lands before now, so the levain would not be ready by mix. */
@@ -78,6 +82,8 @@ export interface PlanInput {
   now: number;
   /** Stretches the run up to the fridge for a slower or faster kitchen; 1 keeps the recipe. */
   bulkScale?: number;
+  /** Starter as a share of the flour. More starter ferments faster, so the day gets shorter. */
+  starterPercent?: number;
 }
 
 /**
@@ -98,12 +104,19 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const retardHours = retardStep ? Math.max(0, input.retardHours) : 0;
   const retardDelta = retardStep ? retardHours * 60 - authoredGap : 0;
 
+  const authoredStarterPercent = Math.max(0.1, recipe.starterPercent);
+  // Outside 5–60% the rule of thumb stops meaning much, so the plan stays inside it.
+  const starterPercent = Math.min(60, Math.max(5, input.starterPercent ?? authoredStarterPercent));
+  // Fermentation roughly follows how much starter is in the dough: twice the
+  // starter, about half the wait. Clamped, because sourdough is forgiving, not exact.
+  const starterScale = Math.min(2, Math.max(0.5, authoredStarterPercent / starterPercent));
+
   // Bulk stretches or shrinks everything up to the fridge (or the oven when the
   // recipe has no retard). The retard and the bake keep their authored lengths,
   // so only the wait before shaping moves.
   const bulkEnd =
     retardStep ?? steps.find((step) => OVEN_LABEL.test(step.label)) ?? steps[steps.length - 1];
-  const bulkScale = Math.min(2.5, Math.max(0.4, input.bulkScale ?? 1));
+  const bulkScale = Math.min(2.5, Math.max(0.4, (input.bulkScale ?? 1) * starterScale));
   const bulkDelta = Math.round(bulkEnd.minutes * (bulkScale - 1));
   const stretched = steps.map((step) => {
     // Steps before the mix (an imported "12 hours before" feed) never move.
@@ -145,7 +158,7 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const batch = batchOf(recipe);
   const flour = recipe.flourTotal * batch;
   const water = (flour * recipe.hydration) / 100;
-  const starterGrams = (flour * recipe.starterPercent) / 100;
+  const starterGrams = (flour * starterPercent) / 100;
   const salt = (flour * recipe.saltPercent) / 100;
   const levain = levainBuild(starterGrams, LEVAIN_RATIO[0], LEVAIN_RATIO[1], LEVAIN_RATIO[2]);
 
@@ -220,7 +233,7 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   rows.push({ id: 'out', label: 'Out of the oven', detail: '', at: ovenOutAt, kind: 'out' });
 
   return {
-    recipe: { ...recipe, steps: feedLeadHours > 0 ? [feedStep, ...planned] : planned },
+    recipe: { ...recipe, starterPercent, steps: feedLeadHours > 0 ? [feedStep, ...planned] : planned },
     startAt,
     feedAt,
     ovenInAt,
@@ -231,6 +244,8 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
     feedLeadHours,
     batch,
     levain,
+    starterPercent,
+    authoredStarterPercent,
     rows,
     startInPast: startAt < now - MINUTE,
     feedInPast: feedLeadHours > 0 && feedAt < now - MINUTE,

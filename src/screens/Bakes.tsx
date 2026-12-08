@@ -63,6 +63,7 @@ export function Bakes({
   onAdd,
   onUpdate,
   onDelete,
+  onSaveRecipe,
 }: {
   data: AppData;
   now: number;
@@ -70,6 +71,7 @@ export function Bakes({
   onAdd: (bake: Bake) => void;
   onUpdate: (bake: Bake) => void;
   onDelete: (id: string) => void;
+  onSaveRecipe: (recipe: Recipe) => void;
 }) {
   const [newOpen, setNewOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -90,6 +92,7 @@ export function Bakes({
   const [planDoughF, setPlanDoughF] = useState(75);
   const [planKitchenF, setPlanKitchenF] = useState(70);
   const [planBulkScale, setPlanBulkScale] = useState(1);
+  const [planStarter, setPlanStarter] = useState<number | null>(null);
   const unit = data.tempUnit ?? 'f';
   const [planRemind, setPlanRemind] = useState(notificationsOn);
 
@@ -120,6 +123,7 @@ export function Bakes({
     setPlanDoughF(75);
     setPlanKitchenF(70);
     setPlanBulkScale(1);
+    setPlanStarter(null);
     setPlanRemind(notificationsOn);
     setPlanOpen(true);
   };
@@ -130,6 +134,7 @@ export function Bakes({
     setPlanOvenMinutes(next.bakeMinutes ?? 45);
     setPlanOvenTempF(next.bakeTempF ?? 0);
     setPlanBulkScale(1);
+    setPlanStarter(null);
   };
 
   const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -164,6 +169,9 @@ export function Bakes({
 
   const planRecipe = data.recipes.find((entry) => entry.id === planRecipeId) ?? null;
   const authoredBulk = planRecipe ? authoredBulkHours(planRecipe) : 0;
+  const planStarterPct = planStarter ?? planRecipe?.starterPercent ?? 20;
+  const planStarterChanged = planRecipe !== null && Math.abs(planStarterPct - planRecipe.starterPercent) > 0.05;
+  const planFlour = planRecipe ? planRecipe.flourTotal * (planRecipe.batch ?? 1) : 0;
   const bulk =
     authoredBulk > 0
       ? bulkEstimate({ doughC: cFromF(planDoughF), kitchenC: cFromF(planKitchenF), authoredHours: authoredBulk })
@@ -178,8 +186,18 @@ export function Bakes({
         starter: { name: data.starter.name, flour: lastFedFlour(data) },
         now,
         bulkScale: planBulkScale,
+        starterPercent: planStarterPct,
       })
     : null;
+
+  const starterNow = plan?.starterPercent ?? planStarterPct;
+
+  const savePlanStarter = () => {
+    if (!planRecipe) return;
+    // Only the starter percentage changes here, and only when you press the button.
+    onSaveRecipe({ ...planRecipe, starterPercent: starterNow });
+    setPlanStarter(null);
+  };
 
   const createPlannedBake = () => {
     if (!plan) return;
@@ -481,6 +499,23 @@ export function Bakes({
               The dough leads, the room pulls it — only the steps up to the fridge move; the retard and the bake keep
               their lengths.
             </p>
+          </div>
+        )}
+
+        {planRecipe && (
+          <div className="stack">
+            <NumField
+              label="Starter"
+              value={planStarterPct}
+              suffix="%"
+              onChange={(value) => setPlanStarter(Math.max(1, value))}
+              hint={`${grams((planFlour * starterNow) / 100)} of ${grams(planFlour)} flour. More starter speeds the dough up and less slows it down, so every step before the fridge moves. A rough guide, not an exact recipe.`}
+            />
+            {planStarterChanged && (
+              <button type="button" className="btn btn-ghost" onClick={savePlanStarter}>
+                <Icon name="check" size={18} /> Keep {Math.round(starterNow)}% starter on {planRecipe.name}
+              </button>
+            )}
           </div>
         )}
 
