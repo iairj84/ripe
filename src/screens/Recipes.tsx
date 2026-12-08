@@ -31,6 +31,14 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/** How much of the recipe you are making. Amounts scale; the schedule does not. */
+const BATCH_SCALES = [0.5, 1, 1.5, 2, 2.5, 3];
+
+function batchLabel(value: number): string {
+  const whole = Math.floor(value);
+  return `${whole === 0 ? '' : whole}${value > whole ? '½' : ''}×`;
+}
+
 function offsetLabel(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -51,11 +59,18 @@ export function Recipes({
   onBake: (recipe: Recipe) => void;
 }) {
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [scale, setScale] = useState(1);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Recipe | null>(null);
 
   const recipe = data.recipes.find((entry) => entry.id === detailId) ?? null;
   const unit: TempUnit = data.tempUnit ?? 'c';
+  // Every recipe opens at one batch; the pick only lasts as long as the sheet.
+  const scaled = (grams: number) => Math.round(grams * scale);
+
+  useEffect(() => {
+    setScale(1);
+  }, [detailId]);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importUrl, setImportUrl] = useState('');
@@ -142,22 +157,38 @@ export function Recipes({
       >
         {recipe && (
           <div className="stack">
+            <div className="field">
+              <span className="field-label">Batch</span>
+              <div className="chips">
+                {BATCH_SCALES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`chip${scale === value ? ' active' : ''}`}
+                    onClick={() => setScale(value)}
+                  >
+                    {batchLabel(value)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="summary-box">
               <div className="result-row">
                 <span className="result-key">Flour</span>
-                <span className="result-val">{Math.round(recipe.flourTotal)} g</span>
+                <span className="result-val">{scaled(recipe.flourTotal)} g</span>
               </div>
               <div className="result-row">
                 <span className="result-key">Water</span>
-                <span className="result-val">{Math.round((recipe.flourTotal * recipe.hydration) / 100)} g</span>
+                <span className="result-val">{scaled((recipe.flourTotal * recipe.hydration) / 100)} g</span>
               </div>
               <div className="result-row">
                 <span className="result-key">Starter</span>
-                <span className="result-val">{Math.round((recipe.flourTotal * recipe.starterPercent) / 100)} g</span>
+                <span className="result-val">{scaled((recipe.flourTotal * recipe.starterPercent) / 100)} g</span>
               </div>
               <div className="result-row">
                 <span className="result-key">Salt</span>
-                <span className="result-val">{Math.round((recipe.flourTotal * recipe.saltPercent) / 100)} g</span>
+                <span className="result-val">{scaled((recipe.flourTotal * recipe.saltPercent) / 100)} g</span>
               </div>
               {(recipe.bakeMinutes || recipe.bakeTempC) && (
                 <div className="result-row">
@@ -172,7 +203,7 @@ export function Recipes({
               <div className="result-row is-strong">
                 <span className="result-key">Dough</span>
                 <span className="result-val">
-                  {Math.round(
+                  {scaled(
                     recipe.flourTotal +
                       (recipe.flourTotal * recipe.hydration) / 100 +
                       (recipe.flourTotal * recipe.starterPercent) / 100 +
@@ -191,7 +222,7 @@ export function Recipes({
                     <div className="blend-row">
                       <span>{row.name || 'Flour'}</span>
                       <span className="result-val">
-                        {Math.round((recipe.flourTotal * row.percent) / 100)} g · {row.percent}%
+                        {scaled((recipe.flourTotal * row.percent) / 100)} g · {row.percent}%
                       </span>
                     </div>
                     <div className="blend-bar">
