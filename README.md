@@ -2,7 +2,7 @@
 
 A sourdough starter and bake app: track the starter's weight, log feeds with a ratio, get reminders before the jar goes hungry, keep recipes, run a bake log with step reminders, and do the dough maths.
 
-Everything is stored on the device — no account, no server.
+Everything is stored on the device — no account, no server. Starter settings has **Export backup** (one JSON file, through the Android share sheet) and **Import backup**, which runs the file through the same normalization an app update uses so an older save still opens.
 
 ## What's inside
 

@@ -138,6 +138,14 @@ function normalize(data: Partial<AppData>): AppData {
   };
 }
 
+/**
+ * Adopts data that did not come from this install — a backup, typically — through
+ * the same normalization a saved install gets, so older files still open.
+ */
+export function adoptData(raw: Partial<AppData>): AppData {
+  return normalize(raw);
+}
+
 export function loadData(): AppData {
   try {
     const raw = localStorage.getItem(KEY);

@@ -18,7 +18,9 @@ export type IconName =
   | 'chevron'
   | 'flame'
   | 'wheat'
-  | 'link';
+  | 'link'
+  | 'download'
+  | 'upload';
 
 const paths: Record<IconName, ReactNode> = {
   home: <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />,
@@ -81,6 +83,8 @@ const paths: Record<IconName, ReactNode> = {
   flame: (
     <path d="M12 21c3.7 0 6.2-2.5 6.2-5.6 0-4.1-3.7-6-4.6-9.7-2 1.4-3.1 3.3-3.1 5.3 0 1.4.6 2.3.6 3.2 0 1-.8 1.8-1.8 1.8S7.2 15.4 7.2 14c-.6 1-.9 2-.9 3.1C6.3 19.3 8.6 21 12 21z" />
   ),
+  download: <path d="M12 4v10.5M7.6 10.2 12 14.6l4.4-4.4M5 19h14" />,
+  upload: <path d="M12 20V9.5M7.6 13.8 12 9.4l4.4 4.4M5 5h14" />,
   wheat: (
     <>
       <path d="M12 21V9.5" />

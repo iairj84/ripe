@@ -10,8 +10,9 @@ import { Icon, NumField, Segmented, Sheet, TextField, Toggle, type IconName } fr
 import { loadData, makeBake, saveData, uid } from './lib/store';
 import { PACK_ID_PREFIX, packIdForName } from './data/recipes';
 import { activeIntervalHours, feedReminderBody, intervalLabel, ratioOf } from './lib/derive';
+import { readBackup, saveBackup, type BackupPayload } from './lib/backup';
 import { closeTopSheet } from './lib/backstack';
-import { HOUR, nowIso } from './lib/time';
+import { HOUR, nowIso, shortDate, timeOfDay } from './lib/time';
 import {
   bakeStepItemId,
   isNative,
@@ -48,6 +49,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [permission, setPermission] = useState<NotifyStatus>('default');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupError, setBackupError] = useState('');
+  const [pendingBackup, setPendingBackup] = useState<BackupPayload | null>(null);
+  const backupFileRef = useRef<HTMLInputElement>(null);
 
   const tabRef = useRef(tab);
   // Bumped when a reminder is snoozed, so the pending set is rebuilt right away.
@@ -291,6 +296,48 @@ export default function App() {
       };
     });
     setToast('Jar removed');
+  };
+
+  const exportBackup = async () => {
+    setBackupBusy(true);
+    setBackupError('');
+    try {
+      const where = await saveBackup(data);
+      setToast(
+        where === 'download'
+          ? 'Backup downloaded'
+          : where === 'share'
+            ? 'Backup written — pick where to keep it'
+            : 'Backup cancelled — nothing was saved',
+      );
+    } catch (error) {
+      setBackupError(error instanceof Error ? error.message : 'Could not write the backup.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const pickBackupFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Clear it, so choosing the same file again still counts as a change.
+    event.target.value = '';
+    if (!file) return;
+    setBackupError('');
+    try {
+      setSettingsOpen(false);
+      setPendingBackup(readBackup(await file.text()));
+    } catch (error) {
+      setBackupError(error instanceof Error ? error.message : 'That file could not be read.');
+    }
+  };
+
+  // A restore replaces the whole store, so the confirmation says what is in the file.
+  const restoreBackup = () => {
+    if (!pendingBackup) return;
+    setData(pendingBackup.data);
+    setPendingBackup(null);
+    setBackupError('');
+    setToast('Backup restored');
   };
 
   const bakeRecipe = (recipe: Recipe) => {
@@ -592,9 +639,93 @@ export default function App() {
           checked={data.notifications}
           onChange={toggleNotifications}
         />
-        <p className="hint-line">
-          Your starter, feeds, bakes and recipes are stored on this device only.
-        </p>
+
+        <div className="divider" />
+        <div className="field">
+          <span className="field-label">Backup</span>
+          <div className="btn-row">
+            <button type="button" className="btn btn-ghost" disabled={backupBusy} onClick={() => void exportBackup()}>
+              <Icon name="download" size={17} /> {backupBusy ? 'Preparing…' : 'Export backup'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => backupFileRef.current?.click()}>
+              <Icon name="upload" size={17} /> Import backup
+            </button>
+          </div>
+          <input
+            ref={backupFileRef}
+            type="file"
+            accept="application/json,.json"
+            aria-label="Choose a Levain backup file"
+            style={{ display: 'none' }}
+            onChange={(event) => void pickBackupFile(event)}
+          />
+          <span className="field-hint">
+            One JSON file with your starter, feeds, recipes and bakes. Export writes it to a place you choose; importing
+            replaces what is on this phone.
+          </span>
+          {backupError && <p className="error-line">{backupError}</p>}
+          <p className="hint-line">
+            Your starter, feeds, bakes and recipes are stored on this device only — the backup is the copy that survives
+            losing it.
+          </p>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={pendingBackup !== null}
+        onClose={() => setPendingBackup(null)}
+        title="Restore this backup?"
+        subtitle="It replaces everything on this phone"
+        footer={
+          <div className="sheet-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setPendingBackup(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={restoreBackup}>
+              <Icon name="upload" size={17} /> Replace everything
+            </button>
+          </div>
+        }
+      >
+        {pendingBackup && (
+          <div className="stack">
+            <div className="result-card">
+              <h3>In the file</h3>
+              <div className="summary-box">
+                <div className="result-row">
+                  <span className="result-key">Recipes</span>
+                  <span className="result-val">{pendingBackup.summary.recipes}</span>
+                </div>
+                <div className="result-row">
+                  <span className="result-key">Feedings</span>
+                  <span className="result-val">{pendingBackup.summary.feedings}</span>
+                </div>
+                <div className="result-row">
+                  <span className="result-key">Bakes</span>
+                  <span className="result-val">{pendingBackup.summary.bakes}</span>
+                </div>
+                <div className="result-row">
+                  <span className="result-key">Jars</span>
+                  <span className="result-val">{pendingBackup.summary.jars}</span>
+                </div>
+                <div className="result-row">
+                  <span className="result-key">Exported</span>
+                  <span className="result-val">
+                    {pendingBackup.summary.exportedAt
+                      ? `${shortDate(new Date(pendingBackup.summary.exportedAt))} · ${timeOfDay(
+                          new Date(pendingBackup.summary.exportedAt),
+                        )}`
+                      : 'no date in the file'}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <p className="hint-line">
+              Importing runs the same cleanup as an app upgrade, so a file from an older version still opens and picks up
+              the current recipes and temperatures.
+            </p>
+          </div>
+        )}
       </Sheet>
 
       {toast && <div className="toast">{toast}</div>}
