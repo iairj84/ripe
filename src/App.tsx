@@ -8,6 +8,7 @@ import { Recipes } from './screens/Recipes';
 import { Calculators } from './screens/Calculators';
 import { Icon, NumField, Segmented, Sheet, TextField, Toggle, type IconName } from './components/ui';
 import { loadData, makeBake, saveData, uid } from './lib/store';
+import { PACK_ID_PREFIX, packIdForName } from './data/recipes';
 import { activeIntervalHours, feedReminderBody, intervalLabel, ratioOf } from './lib/derive';
 import { closeTopSheet } from './lib/backstack';
 import { HOUR, nowIso } from './lib/time';
@@ -169,7 +170,18 @@ export default function App() {
   };
 
   const removeRecipe = (id: string) => {
-    setData((current) => ({ ...current, recipes: current.recipes.filter((recipe) => recipe.id !== id) }));
+    setData((current) => {
+      const target = current.recipes.find((recipe) => recipe.id === id);
+      // Remember built-in recipes that were deleted, so a pack upgrade leaves them out.
+      const packId = id.startsWith(PACK_ID_PREFIX) ? id : packIdForName(target?.name ?? '');
+      return {
+        ...current,
+        recipes: current.recipes.filter((recipe) => recipe.id !== id),
+        removedPackRecipes: packId
+          ? [...new Set([...(current.removedPackRecipes ?? []), packId])]
+          : current.removedPackRecipes,
+      };
+    });
     setToast('Recipe deleted');
   };
 

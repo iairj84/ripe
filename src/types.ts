@@ -99,6 +99,10 @@ export interface AppData {
   recipes: Recipe[];
   bakes: Bake[];
   notifications: boolean;
+  /** Which built-in recipe pack this install has been merged with. */
+  packVersion?: number;
+  /** Pack recipes the user deleted, so an upgrade does not bring them back. */
+  removedPackRecipes?: string[];
 }
 
 export type Tab = 'home' | 'feed' | 'bake' | 'recipes' | 'calc';

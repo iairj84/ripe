@@ -1,33 +1,11 @@
-import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, RecipeStep, StarterStorage } from '../types';
-import { HOUR, nowIso } from './time';
+import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, StarterStorage } from '../types';
+import { HOUR } from './time';
+import { PACK_VERSION, clonePackRecipes } from '../data/recipes';
 
 const KEY = 'levain.v1';
 
 export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function step(label: string, minutes: number, note: string): RecipeStep {
-  return { id: uid('step'), label, minutes, note };
-}
-
-function recipe(input: Omit<Recipe, 'id' | 'createdAt'>): Recipe {
-  return { ...input, id: uid('recipe'), createdAt: nowIso() };
-}
-
-/** A loaf schedule expressed as minutes from the moment you start. */
-function countrySteps(): RecipeStep[] {
-  return [
-    step('Autolyse', 0, 'Flour and water only. Rest, covered.'),
-    step('Add starter & salt', 45, 'Squish through until smooth.'),
-    step('Fold 1', 75, 'Stretch and fold in the bowl.'),
-    step('Fold 2', 105, ''),
-    step('Fold 3', 135, 'Dough should feel airy.'),
-    step('Pre-shape', 285, 'Light, on an unfloured bench.'),
-    step('Shape & into banneton', 315, ''),
-    step('Cold retard', 345, 'Fridge overnight.'),
-    step('Bake', 1095, '250°C covered 20 min, 230°C uncovered 20–25 min.'),
-  ];
 }
 
 export function seedData(): AppData {
@@ -48,91 +26,6 @@ export function seedData(): AppData {
 
   const jar: Jar = { id: uid('jar'), name: 'Pint jar', grams: 218 };
 
-  const recipes: Recipe[] = [
-    recipe({
-      name: 'Weekday Country Loaf',
-      style: 'Country loaf',
-      hydration: 75,
-      starterPercent: 20,
-      saltPercent: 2,
-      flourTotal: 500,
-      levainHydration: 100,
-      flourBlend: [
-        { name: 'Bread flour', percent: 80 },
-        { name: 'Whole wheat', percent: 20 },
-      ],
-      steps: countrySteps(),
-      notes: 'The house loaf. One overnight retard and it bakes before work.',
-    }),
-    recipe({
-      name: 'High-Hydration Batard',
-      style: 'Sourdough',
-      hydration: 82,
-      starterPercent: 15,
-      saltPercent: 2.2,
-      flourTotal: 500,
-      levainHydration: 100,
-      flourBlend: [
-        { name: 'Bread flour', percent: 85 },
-        { name: 'Whole wheat', percent: 10 },
-        { name: 'Rye', percent: 5 },
-      ],
-      steps: [
-        step('Autolyse', 0, 'Hold back 50 g of the water.'),
-        step('Add levain', 60, 'Mix, then rest 20 min.'),
-        step('Add salt + remaining water', 80, 'Bassinage until it comes together.'),
-        step('Fold 1', 110, ''),
-        step('Fold 2', 140, ''),
-        step('Fold 3', 170, ''),
-        step('Pre-shape', 330, 'Very gently.'),
-        step('Shape & cold retard', 360, '12–16 h at 4°C.'),
-        step('Bake', 1200, '250°C covered 22 min, 230°C uncovered 22 min.'),
-      ],
-      notes: 'Sticky. Wet hands beat flour.',
-    }),
-    recipe({
-      name: 'Whole Wheat Sandwich Loaf',
-      style: 'Sandwich loaf',
-      hydration: 70,
-      starterPercent: 25,
-      saltPercent: 2,
-      flourTotal: 600,
-      levainHydration: 100,
-      flourBlend: [
-        { name: 'Bread flour', percent: 60 },
-        { name: 'Whole wheat', percent: 40 },
-      ],
-      steps: [
-        step('Mix everything', 0, 'No autolyse needed with whole wheat.'),
-        step('Bulk', 60, 'Covered, warm spot.'),
-        step('Fold', 90, ''),
-        step('Shape into tin', 240, 'Lightly oil the tin.'),
-        step('Proof', 270, 'Until just proud of the rim.'),
-        step('Bake', 450, '200°C, 40 min. Internal 96°C.'),
-      ],
-      notes: 'Kids’ toast loaf. Soft crumb for three days.',
-    }),
-    recipe({
-      name: 'Focaccia',
-      style: 'Flatbread',
-      hydration: 80,
-      starterPercent: 20,
-      saltPercent: 2.5,
-      flourTotal: 500,
-      levainHydration: 100,
-      flourBlend: [{ name: 'Bread flour', percent: 100 }],
-      steps: [
-        step('Mix', 0, 'Shaggy is fine.'),
-        step('Fold 1', 45, ''),
-        step('Fold 2', 75, ''),
-        step('Fold 3', 105, ''),
-        step('Into oiled tray', 180, 'Dimple generously.'),
-        step('Bake', 300, '230°C for 20–25 min.'),
-      ],
-      notes: 'Olive oil, flaky salt, rosemary. Bakes in a tray.',
-    }),
-  ];
-
   return {
     starter: {
       name: 'Doughvid',
@@ -148,9 +41,11 @@ export function seedData(): AppData {
     },
     jars: [jar],
     feedings: [feed],
-    recipes,
+    recipes: clonePackRecipes(),
     bakes: [],
     notifications: false,
+    packVersion: PACK_VERSION,
+    removedPackRecipes: [],
   };
 }
 
@@ -170,6 +65,24 @@ function normalize(data: Partial<AppData>): AppData {
     starter.fridgeIntervalHours = 168;
   }
   if (starter.storageSince === undefined) starter.storageSince = starter.lastFedAt ?? null;
+
+  // The pack is merged by version: new formulas are added, deletions stay deleted,
+  // and recipes saved before the pack existed are matched by name so they are not doubled.
+  const removedPack = Array.isArray(data.removedPackRecipes) ? data.removedPackRecipes : [];
+  const savedRecipes = Array.isArray(data.recipes) ? data.recipes : [];
+  const recipes = savedRecipes.length ? savedRecipes : clonePackRecipes();
+  const presentIds = new Set(recipes.map((recipe) => recipe.id));
+  const presentNames = new Set(recipes.map((recipe) => recipe.name.trim().toLowerCase()));
+  const merged =
+    (data.packVersion ?? 0) < PACK_VERSION
+      ? clonePackRecipes().filter(
+          (recipe) =>
+            !presentIds.has(recipe.id) &&
+            !removedPack.includes(recipe.id) &&
+            !presentNames.has(recipe.name.trim().toLowerCase()),
+        )
+      : [];
+
   return {
     starter,
     jars,
@@ -179,9 +92,11 @@ function normalize(data: Partial<AppData>): AppData {
       storage: (feeding.storage === 'fridge' || feeding.storage === 'counter' ? feeding.storage : starter.storage) ??
         'counter',
     })),
-    recipes: Array.isArray(data.recipes) && data.recipes.length ? data.recipes : base.recipes,
+    recipes: [...recipes, ...merged],
     bakes: Array.isArray(data.bakes) ? data.bakes : [],
     notifications: Boolean(data.notifications),
+    packVersion: Math.max(data.packVersion ?? 0, PACK_VERSION),
+    removedPackRecipes: removedPack,
   };
 }
 
