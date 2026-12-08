@@ -33,11 +33,12 @@ function plural(count: number, word: string): string {
 }
 
 function offsetLabel(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `+${rest} min`;
-  if (rest === 0) return `+${hours} h`;
-  return `+${hours} h ${rest} min`;
+  const total = Math.abs(minutes);
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  const span = hours === 0 ? `${rest} min` : rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+  // An imported step can sit before the mix, e.g. "12 hours before you mix".
+  return minutes < 0 ? `${span} before` : `+${span}`;
 }
 
 export function Recipes({
@@ -229,7 +230,7 @@ export function Recipes({
               <div className="steps">
                 {recipe.steps.map((step) => (
                   <div className="step static" key={step.id}>
-                    <span className="step-index">{step.minutes >= 0 ? offsetLabel(step.minutes) : ''}</span>
+                    <span className="step-index">{offsetLabel(step.minutes)}</span>
                     <span className="step-main">
                       <span className="step-label">{step.label || 'Untitled step'}</span>
                       {step.tempF ? <span className="step-temp">{formatTemp(step.tempF, unit)}</span> : null}
@@ -291,8 +292,8 @@ export function Recipes({
         <TextField label="Recipe link" value={importUrl} onChange={setImportUrl} placeholder="https://…" />
         <p className="hint-line">
           Most bakery and food blogs publish their recipe as structured data, which is what this reads. Flour, water,
-          salt and starter amounts are filled in from the ingredient list, and step timings are taken from the text
-          where they are spelled out — check them before you bake.
+          salt and starter amounts come from the ingredient list — cups and spoons are weighed out for you — and the
+          schedule follows the rests and rises the text states. Check them before you bake.
         </p>
         {importError && <p className="error-line">{importError}</p>}
       </Sheet>

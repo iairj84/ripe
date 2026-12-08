@@ -25,7 +25,8 @@ export function authoredBulkHours(recipe: Recipe): number {
   if (steps.length === 0) return 0;
   const end = steps.find((step) => RETARD_LABEL.test(step.label)) ?? steps.find((step) => OVEN_LABEL.test(step.label));
   if (!end) return 0;
-  return Math.max(0, (end.minutes - steps[0].minutes) / 60);
+  // The plan starts at the mix, which is zero; any step before it does not add bulk time.
+  return Math.max(0, end.minutes / 60);
 }
 
 /** Hours the recipe itself leaves between its retard step and the bake. */
@@ -105,6 +106,8 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const bulkScale = Math.min(2.5, Math.max(0.4, input.bulkScale ?? 1));
   const bulkDelta = Math.round(bulkEnd.minutes * (bulkScale - 1));
   const stretched = steps.map((step) => {
+    // Steps before the mix (an imported "12 hours before" feed) never move.
+    if (step.minutes <= 0) return { ...step };
     if (bulkScale === 1) return { ...step };
     if (step.minutes < bulkEnd.minutes) return { ...step, minutes: Math.round(step.minutes * bulkScale) };
     return { ...step, minutes: step.minutes + bulkDelta };
@@ -124,6 +127,11 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
         : step.minutes;
     planned.push({ ...step, minutes });
   });
+
+  // The plan already starts with its own feed, so steps that happen before the
+  // mix are left out of the bake it saves.
+  const fromMix = planned.filter((step) => step.minutes >= 0);
+  if (fromMix.length > 0) planned.splice(0, planned.length, ...fromMix);
 
   const ovenStep = planned.find((step) => OVEN_LABEL.test(step.label)) ?? planned[planned.length - 1];
   const bakeMinutes = Math.max(0, input.bakeMinutes);
