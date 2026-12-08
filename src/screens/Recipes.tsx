@@ -3,6 +3,7 @@ import type { AppData, Recipe, RecipeStep, TempUnit } from '../types';
 import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
 import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
 import { formatTemp, localizeTemps, tempFromF, tempSuffix, tempToF } from '../lib/temp';
+import { waterForTarget } from '../lib/calc';
 import { BATCH_SCALES, batchLabel, batchOf } from '../lib/batch';
 import { uid } from '../lib/store';
 import { nowIso } from '../lib/time';
@@ -63,6 +64,16 @@ export function Recipes({
   // The batch is saved on the recipe, so the planner weighs out the same amounts.
   const scale = recipe ? batchOf(recipe) : 1;
   const scaled = (grams: number) => Math.round(grams * scale);
+  // The levain is part water, so the water you weigh out is what is left of the
+  // dough's hydration after the levain has given its share.
+  const recipeWater = recipe
+    ? waterForTarget(
+        recipe.flourTotal,
+        (recipe.flourTotal * recipe.starterPercent) / 100,
+        recipe.levainHydration ?? 100,
+        recipe.hydration,
+      )
+    : 0;
 
   const [importOpen, setImportOpen] = useState(false);
   const [importUrl, setImportUrl] = useState('');
@@ -172,7 +183,7 @@ export function Recipes({
               </div>
               <div className="result-row">
                 <span className="result-key">Water</span>
-                <span className="result-val">{scaled((recipe.flourTotal * recipe.hydration) / 100)} g</span>
+                <span className="result-val">{scaled(recipeWater)} g</span>
               </div>
               <div className="result-row">
                 <span className="result-key">Starter</span>
@@ -197,7 +208,7 @@ export function Recipes({
                 <span className="result-val">
                   {scaled(
                     recipe.flourTotal +
-                      (recipe.flourTotal * recipe.hydration) / 100 +
+                      recipeWater +
                       (recipe.flourTotal * recipe.starterPercent) / 100 +
                       (recipe.flourTotal * recipe.saltPercent) / 100,
                   )}{' '}
@@ -205,6 +216,10 @@ export function Recipes({
                 </span>
               </div>
             </div>
+            <p className="hint-line">
+              Water is what you add at the mix. The levain brings its own water, so the dough lands on{' '}
+              {Math.round(recipe.hydration * 10) / 10}% hydration.
+            </p>
 
             <div className="result-card">
               <h3>Flour blend</h3>

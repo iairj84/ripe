@@ -509,7 +509,7 @@ export function Bakes({
               value={planStarterPct}
               suffix="%"
               onChange={(value) => setPlanStarter(Math.max(1, value))}
-              hint={`${grams((planFlour * starterNow) / 100)} of ${grams(planFlour)} flour. More starter speeds the dough up and less slows it down, so every step before the fridge moves. A rough guide, not an exact recipe.`}
+              hint={`${grams((planFlour * starterNow) / 100)} of ${grams(planFlour)} flour. The water drops to match, so the dough keeps its hydration. More starter speeds the dough up and less slows it down, so every step before the fridge moves.`}
             />
             {planStarterChanged && (
               <button type="button" className="btn btn-ghost" onClick={savePlanStarter}>

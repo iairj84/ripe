@@ -1,6 +1,6 @@
 import type { Recipe, RecipeStep } from '../types';
 import { HOUR, MINUTE } from './time';
-import { levainBuild } from './calc';
+import { levainBuild, waterForTarget } from './calc';
 import { batchOf } from './batch';
 
 /** Steps whose label says the dough goes into the fridge. */
@@ -157,9 +157,16 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   // The batch multiplies what you weigh out; the step times are untouched.
   const batch = batchOf(recipe);
   const flour = recipe.flourTotal * batch;
-  const water = (flour * recipe.hydration) / 100;
   const starterGrams = (flour * starterPercent) / 100;
   const salt = (flour * recipe.saltPercent) / 100;
+  // The levain brings its own water, so the water you weigh out drops as the
+  // starter rises. The dough keeps the recipe's hydration either way.
+  const water = waterForTarget(
+    flour,
+    starterGrams,
+    recipe.levainHydration ?? 100,
+    recipe.hydration,
+  );
   const levain = levainBuild(starterGrams, LEVAIN_RATIO[0], LEVAIN_RATIO[1], LEVAIN_RATIO[2]);
 
   const feedNote = `Build ${Math.round(levain.total)} g levain at ${LEVAIN_RATIO.join(' : ')} — ${Math.round(
