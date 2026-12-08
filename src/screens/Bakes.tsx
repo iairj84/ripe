@@ -3,6 +3,7 @@ import type { AppData, Bake, Recipe } from '../types';
 import { Empty, Icon, NumField, Sheet, Stars, TextField, Toggle, type IconName } from '../components/ui';
 import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
 import { authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
+import { batchLabel } from '../lib/batch';
 import { grams } from '../lib/calc';
 import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { makeBake } from '../lib/store';
@@ -142,13 +143,17 @@ export function Bakes({
   const createPlannedBake = () => {
     if (!plan) return;
     const next = makeBake({
-      title: plan.recipe.name,
+      title: plan.batch === 1 ? plan.recipe.name : `${plan.recipe.name} · ${batchLabel(plan.batch)}`,
       startedAt: new Date(plan.startAt).toISOString(),
       recipe: plan.recipe,
       hydration: plan.recipe.hydration,
       notes: `Planned from a ${timeOfDay(new Date(plan.startAt))} mix${
-        plan.retardHours > 0 ? ` with a ${plan.retardHours} h cold retard` : ''
-      } — out of the oven at ${timeOfDay(new Date(plan.ovenOutAt))}.`,
+        plan.batch === 1
+          ? ''
+          : ` at ${batchLabel(plan.batch)} (${Math.round(plan.recipe.flourTotal * plan.batch)} g flour)`
+      }${plan.retardHours > 0 ? ` with a ${plan.retardHours} h cold retard` : ''} — out of the oven at ${timeOfDay(
+        new Date(plan.ovenOutAt),
+      )}.`,
       remind: planRemind,
     });
     onAdd(next);
@@ -407,6 +412,14 @@ export function Bakes({
                   <span className="result-key">Feed the starter</span>
                   <span className="result-val">
                     {dayLabel(new Date(plan.feedAt).toISOString())} · {timeOfDay(new Date(plan.feedAt))}
+                  </span>
+                </div>
+              )}
+              {plan.batch !== 1 && (
+                <div className="result-row">
+                  <span className="result-key">Batch</span>
+                  <span className="result-val">
+                    {batchLabel(plan.batch)} · {Math.round(plan.recipe.flourTotal * plan.batch)} g flour
                   </span>
                 </div>
               )}

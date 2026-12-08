@@ -3,6 +3,7 @@ import type { AppData, Recipe, RecipeStep, TempUnit } from '../types';
 import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
 import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
 import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
+import { BATCH_SCALES, batchLabel, batchOf } from '../lib/batch';
 import { uid } from '../lib/store';
 import { nowIso } from '../lib/time';
 
@@ -31,14 +32,6 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-/** How much of the recipe you are making. Amounts scale; the schedule does not. */
-const BATCH_SCALES = [0.5, 1, 1.5, 2, 2.5, 3];
-
-function batchLabel(value: number): string {
-  const whole = Math.floor(value);
-  return `${whole === 0 ? '' : whole}${value > whole ? '½' : ''}×`;
-}
-
 function offsetLabel(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -52,25 +45,23 @@ export function Recipes({
   onSave,
   onDelete,
   onBake,
+  onBatch,
 }: {
   data: AppData;
   onSave: (recipe: Recipe) => void;
   onDelete: (id: string) => void;
   onBake: (recipe: Recipe) => void;
+  onBatch: (id: string, batch: number) => void;
 }) {
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [scale, setScale] = useState(1);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Recipe | null>(null);
 
   const recipe = data.recipes.find((entry) => entry.id === detailId) ?? null;
   const unit: TempUnit = data.tempUnit ?? 'c';
-  // Every recipe opens at one batch; the pick only lasts as long as the sheet.
+  // The batch is saved on the recipe, so the planner weighs out the same amounts.
+  const scale = recipe ? batchOf(recipe) : 1;
   const scaled = (grams: number) => Math.round(grams * scale);
-
-  useEffect(() => {
-    setScale(1);
-  }, [detailId]);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importUrl, setImportUrl] = useState('');
@@ -165,7 +156,7 @@ export function Recipes({
                     key={value}
                     type="button"
                     className={`chip${scale === value ? ' active' : ''}`}
-                    onClick={() => setScale(value)}
+                    onClick={() => onBatch(recipe.id, value)}
                   >
                     {batchLabel(value)}
                   </button>

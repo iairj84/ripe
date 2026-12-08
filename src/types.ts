@@ -78,6 +78,11 @@ export interface Recipe {
   bakeMinutes?: number;
   /** Oven temperature in Celsius; shown in the unit picked in settings. */
   bakeTempC?: number;
+  /**
+   * How much of the formula you last picked on the recipe sheet (0.5 = half, 2 = double).
+   * The detail sheet and the planner both scale their amounts by it; the schedule never moves.
+   */
+  batch?: number;
 }
 
 export interface BakeStep {

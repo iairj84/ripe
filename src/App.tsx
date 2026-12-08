@@ -169,6 +169,15 @@ export default function App() {
     setToast('Recipe saved');
   };
 
+  // Picking a batch on a recipe is silent: it is a note to yourself about how much
+  // you are making, not an edit worth a toast, and the planner reads it back.
+  const updateRecipeBatch = (id: string, batch: number) => {
+    setData((current) => ({
+      ...current,
+      recipes: current.recipes.map((entry) => (entry.id === id ? { ...entry, batch } : entry)),
+    }));
+  };
+
   const removeRecipe = (id: string) => {
     setData((current) => {
       const target = current.recipes.find((recipe) => recipe.id === id);
@@ -331,7 +340,13 @@ export default function App() {
           />
         )}
         {tab === 'recipes' && (
-          <Recipes data={data} onSave={saveRecipe} onDelete={removeRecipe} onBake={bakeRecipe} />
+          <Recipes
+            data={data}
+            onSave={saveRecipe}
+            onDelete={removeRecipe}
+            onBake={bakeRecipe}
+            onBatch={updateRecipeBatch}
+          />
         )}
         {tab === 'calc' && (
           <Calculators

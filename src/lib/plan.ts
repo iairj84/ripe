@@ -1,6 +1,7 @@
 import type { Recipe, RecipeStep } from '../types';
 import { HOUR, MINUTE } from './time';
 import { levainBuild } from './calc';
+import { batchOf } from './batch';
 
 /** Steps whose label says the dough goes into the fridge. */
 const RETARD_LABEL = /retard|fridge|refrigerat|cold/i;
@@ -47,6 +48,8 @@ export interface BakePlan {
   retardHours: number;
   bakeMinutes: number;
   feedLeadHours: number;
+  /** The batch saved on the recipe, so the amounts in the plan match the recipe sheet. */
+  batch: number;
   levain: { keep: number; flour: number; water: number; total: number };
   rows: PlanRow[];
   startInPast: boolean;
@@ -103,8 +106,13 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const feedLeadHours = Math.max(0, input.feedLeadHours);
   const feedAt = startAt - feedLeadHours * HOUR;
 
-  const levainGrams = (recipe.flourTotal * recipe.starterPercent) / 100;
-  const levain = levainBuild(levainGrams, LEVAIN_RATIO[0], LEVAIN_RATIO[1], LEVAIN_RATIO[2]);
+  // The batch multiplies what you weigh out; the step times are untouched.
+  const batch = batchOf(recipe);
+  const flour = recipe.flourTotal * batch;
+  const water = (flour * recipe.hydration) / 100;
+  const starterGrams = (flour * recipe.starterPercent) / 100;
+  const salt = (flour * recipe.saltPercent) / 100;
+  const levain = levainBuild(starterGrams, LEVAIN_RATIO[0], LEVAIN_RATIO[1], LEVAIN_RATIO[2]);
 
   const feedNote = `Build ${Math.round(levain.total)} g levain at ${LEVAIN_RATIO.join(' : ')} — ${Math.round(
     levain.keep,
@@ -133,7 +141,12 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   rows.push({
     id: 'mix',
     label: 'Mix',
-    detail: `${Math.round(recipe.flourTotal)} g flour · ${recipe.hydration}% hydration`,
+    detail: [
+      `${Math.round(flour)} g flour`,
+      `${Math.round(water)} g water`,
+      `${Math.round(starterGrams)} g starter`,
+      `${Math.round(salt)} g salt`,
+    ].join(' · '),
     at: startAt,
     kind: 'mix',
   });
@@ -165,6 +178,7 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
     retardHours,
     bakeMinutes,
     feedLeadHours,
+    batch,
     levain,
     rows,
     startInPast: startAt < now - MINUTE,
