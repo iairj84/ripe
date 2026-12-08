@@ -11,6 +11,7 @@ import { loadData, makeBake, saveData, uid } from './lib/store';
 import { PACK_ID_PREFIX, packIdForName } from './data/recipes';
 import { activeIntervalHours, feedReminderBody, intervalLabel, ratioOf } from './lib/derive';
 import { readBackup, saveBackup, type BackupPayload } from './lib/backup';
+import { checkForUpdate, installUpdate, type ReleaseInfo } from './lib/update';
 import { closeTopSheet } from './lib/backstack';
 import { HOUR, nowIso, shortDate, timeOfDay } from './lib/time';
 import {
@@ -52,6 +53,13 @@ export default function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupError, setBackupError] = useState('');
   const [pendingBackup, setPendingBackup] = useState<BackupPayload | null>(null);
+  const [updateRelease, setUpdateRelease] = useState<ReleaseInfo | null>(null);
+  const [updateSheet, setUpdateSheet] = useState(false);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState('');
+  const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'latest' | 'failed'>('idle');
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [appVersion, setAppVersion] = useState('');
   const backupFileRef = useRef<HTMLInputElement>(null);
 
   const tabRef = useRef(tab);
@@ -100,6 +108,13 @@ export default function App() {
   useEffect(() => {
     if (settingsOpen) void notifyStatus().then(setPermission);
   }, [settingsOpen]);
+
+  // Ask GitHub once per launch. A failure is silent: the app works offline.
+  useEffect(() => {
+    if (!isNative()) return;
+    void refreshUpdate(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const reminderItems = useMemo<NotifyItem[]>(() => {
     const items: NotifyItem[] = [];
@@ -392,6 +407,46 @@ export default function App() {
           { label: '24 h', hours: 24 },
         ];
 
+  async function refreshUpdate(announce: boolean) {
+    setUpdateStatus('checking');
+    const result = await checkForUpdate();
+    setAppVersion(result.current);
+    if (result.error) {
+      setUpdateStatus('failed');
+      if (announce) setToast('Could not reach GitHub — try again later');
+      return;
+    }
+    if (result.release) {
+      setUpdateRelease(result.release);
+      setUpdateDismissed(false);
+      setUpdateStatus('idle');
+      if (announce) setUpdateSheet(true);
+      return;
+    }
+    setUpdateRelease(null);
+    setUpdateStatus('latest');
+    if (announce) setToast(`Ripe ${result.current || 'is'} up to date`);
+  }
+
+  async function runUpdate() {
+    if (!updateRelease) return;
+    setUpdateBusy(true);
+    setUpdateError('');
+    try {
+      const outcome = await installUpdate(updateRelease);
+      setUpdateSheet(false);
+      setToast(
+        outcome === 'needsPermission'
+          ? 'Allow installs from Ripe, then tap Update again'
+          : 'Downloaded — confirm the install',
+      );
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : 'The update did not download.');
+    } finally {
+      setUpdateBusy(false);
+    }
+  }
+
   const permissionHint =
     permission === 'native'
       ? 'Scheduled on your phone — they arrive even when the app is closed.'
@@ -419,6 +474,30 @@ export default function App() {
           <Icon name="sliders" size={18} />
         </button>
       </header>
+
+      {updateRelease && !updateDismissed && (
+        <div className="update-banner" role="status">
+          <div>
+            <p className="update-title">Ripe {updateRelease.version} is ready</p>
+            <p className="update-note">
+              On {appVersion || 'this version'} · from the latest GitHub release
+            </p>
+          </div>
+          <div className="update-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setUpdateSheet(true)}>
+              Update
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Hide the update prompt"
+              onClick={() => setUpdateDismissed(true)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        </div>
+      )}
 
       <main>
         {tab === 'home' && <Home data={data} now={now} onNavigate={setTab} onLog={logFeed} />}
@@ -669,6 +748,36 @@ export default function App() {
             losing it.
           </p>
         </div>
+
+        <div className="divider" />
+        <div className="field">
+          <span className="field-label">App</span>
+          <p className="hint-line">
+            Ripe {appVersion || '—'} · updates come from the latest release on GitHub.
+          </p>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={updateStatus === 'checking'}
+              onClick={() => void refreshUpdate(true)}
+            >
+              <Icon name="download" size={17} /> {updateStatus === 'checking' ? 'Checking…' : 'Check for updates'}
+            </button>
+          </div>
+          {updateRelease ? (
+            <p className="field-hint">
+              Ripe {updateRelease.version} is available.{' '}
+              <button type="button" className="link-btn" onClick={() => setUpdateSheet(true)}>
+                Update now
+              </button>
+            </p>
+          ) : updateStatus === 'latest' ? (
+            <p className="field-hint">You are on the latest release.</p>
+          ) : updateStatus === 'failed' ? (
+            <p className="field-hint">Could not reach GitHub — try again later.</p>
+          ) : null}
+        </div>
       </Sheet>
 
       <Sheet
@@ -726,6 +835,36 @@ export default function App() {
             </p>
           </div>
         )}
+      </Sheet>
+
+      <Sheet
+        open={updateSheet && updateRelease !== null}
+        onClose={() => setUpdateSheet(false)}
+        title={updateRelease ? `Ripe ${updateRelease.version} is ready` : 'Update'}
+        subtitle="Downloaded from the latest GitHub release"
+        footer={
+          <div className="sheet-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setUpdateSheet(false)}>
+              Later
+            </button>
+            <button type="button" className="btn btn-primary" disabled={updateBusy} onClick={() => void runUpdate()}>
+              <Icon name="download" size={17} /> {updateBusy ? 'Downloading…' : 'Update now'}
+            </button>
+          </div>
+        }
+      >
+        <div className="stack">
+          {updateRelease?.notes ? (
+            <pre className="update-notes">{updateRelease.notes}</pre>
+          ) : (
+            <p className="hint-line">A newer build of Ripe is published on GitHub.</p>
+          )}
+          <p className="hint-line">
+            The APK downloads here and Android asks you to confirm the install. Your starter, feeds, bakes and recipes stay
+            where they are.
+          </p>
+          {updateError && <p className="error-line">{updateError}</p>}
+        </div>
       </Sheet>
 
       {toast && <div className="toast">{toast}</div>}

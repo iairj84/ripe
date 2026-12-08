@@ -9,3 +9,8 @@ android/local.properties
 android/app/src/main/assets/public
 *.apk
 *.aab
+
+# Release signing — the keystore and its password never leave this machine.
+android/keystore.properties
+android/app/*.jks
+*.keystore

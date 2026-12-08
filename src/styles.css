@@ -1585,3 +1585,52 @@ textarea {
   gap: 6px;
   margin-top: 10px;
 }
+
+/* Update prompt: under the header, above the screen, dismissible. */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 18px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 6px 18px rgba(43, 33, 24, 0.06);
+}
+
+.update-banner .update-title {
+  margin: 0;
+  font: 600 14px/1.25 var(--sans);
+  color: var(--ink);
+}
+
+.update-banner .update-note {
+  margin: 3px 0 0;
+  font: 400 11.5px/1.3 var(--sans);
+  color: var(--muted);
+}
+
+.update-banner .update-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.update-banner .btn {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.update-notes {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 200px;
+  overflow: auto;
+  border-radius: 12px;
+  background: rgba(43, 33, 24, 0.04);
+  color: var(--ink-soft);
+  font: 400 13px/1.5 var(--sans);
+  white-space: pre-wrap;
+}

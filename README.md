@@ -13,6 +13,20 @@ Everything is stored on the device — no account, no server. Starter settings h
 - **Fahrenheit first** — every recipe ships with the numbers a US oven dial has (475 °F, 450 °F, 400 °F) and temperatures are stored in Fahrenheit; picking Celsius in the starter settings converts them for display, and saved values are never rewritten. Notes read the same way: "internal 205 °F" shows as 96 °C in a Celsius kitchen.
 - **Calculators** — dough (target weight → flour, water, levain, salt, plus a levain build), feed ratio (from kept starter or to a target weight), hydration (current %, or water needed to hit a target), bulk timing by temperature, and water temperature to hit a dough temperature.
 
+## Updates
+
+Ripe updates itself from this repository's GitHub releases. On launch it asks `https://api.github.com/repos/<repo>/releases/latest` for the newest tag, compares it with the version the installed APK declares (not a hardcoded string), and if the tag is newer shows a prompt under the header. **Update now** downloads the release's `.apk` asset into the app cache and hands it to Android's package installer through `UpdateInstallerPlugin.java`; on Android 8+ the first update also needs "install unknown apps" for Ripe, and the plugin opens that system screen when it is missing.
+
+The repository is public because the check runs without a token — never embed a token in the app. Point a build at a fork with `VITE_UPDATE_REPO=owner/name`. Publishing a release is:
+
+```bash
+./gradlew assembleRelease
+gh release create v1.18 android/app/build/outputs/apk/release/app-release.apk#ripe-1.18.apk \
+  --title "Ripe 1.18" --notes "..."
+```
+
+Release signing lives in `android/keystore.properties` and `android/app/*.jks`, both untracked. Without them the release build is unsigned; keep the keystore — an update only installs over an APK signed with the same key.
+
 ## Recipe import
 
 "Import a recipe from a link" sends the URL to a small server endpoint that fetches the page, reads the JSON-LD `Recipe` it publishes and returns it as JSON, because a WebView cannot read another site's HTML. The endpoint is `site/worker.js` at `/import`, deployed alongside the download page.

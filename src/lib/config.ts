@@ -20,6 +20,22 @@
  */
 const DEFAULT_IMPORT_ENDPOINT = 'https://levain-apk-tf6964-preview.freebuff.site/import';
 
+/**
+ * ## Self-updates
+ *
+ * The app asks this public repository for its latest release and offers a newer
+ * APK. It is public so the check needs no token — never put a token in the app.
+ * Set `VITE_UPDATE_REPO` (owner/name) to point a build at a fork.
+ */
+function resolveUpdateRepo(value: string | undefined): string {
+  const trimmed = (value ?? '').trim().replace(/^\/+|\/+$/g, '');
+  return /^[\w.-]+\/[\w.-]+$/.test(trimmed) ? trimmed : DEFAULT_UPDATE_REPO;
+}
+
+const DEFAULT_UPDATE_REPO = 'iairj84/ripe';
+
+export const UPDATE_REPO = resolveUpdateRepo(import.meta.env.VITE_UPDATE_REPO);
+
 /** Client-side deadline for one import, so a stalled reader cannot hang the sheet. */
 export const IMPORT_TIMEOUT_MS = 15_000;
 
