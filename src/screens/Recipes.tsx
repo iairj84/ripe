@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppData, Recipe, RecipeStep, TempUnit } from '../types';
 import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
 import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
-import { formatTemp, tempFromC, tempSuffix, tempToC } from '../lib/temp';
+import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { uid } from '../lib/store';
 import { nowIso } from '../lib/time';
 
@@ -210,7 +210,8 @@ export function Recipes({
                     <span className="step-index">{step.minutes >= 0 ? offsetLabel(step.minutes) : ''}</span>
                     <span className="step-main">
                       <span className="step-label">{step.label || 'Untitled step'}</span>
-                      {step.note && <span className="step-note">{step.note}</span>}
+                      {step.tempC ? <span className="step-temp">{formatTemp(step.tempC, unit)}</span> : null}
+                      {step.note && <span className="step-note">{localizeTemps(step.note, unit)}</span>}
                     </span>
                   </div>
                 ))}
@@ -220,7 +221,7 @@ export function Recipes({
             {recipe.notes && (
               <div className="result-card">
                 <h3>Notes</h3>
-                <p className="note">{recipe.notes}</p>
+                <p className="note">{localizeTemps(recipe.notes, unit)}</p>
               </div>
             )}
 
@@ -468,6 +469,22 @@ function RecipeEditor({
               }}
             />
             <div className="editor-row">
+              <label className="mini-field">
+                <span>Temp {tempSuffix(unit)}</span>
+                <input
+                  className="field-input narrow"
+                  type="number"
+                  min={0}
+                  value={step.tempC ? tempFromC(step.tempC, unit) : ''}
+                  placeholder="—"
+                  onChange={(event) => {
+                    const value = Math.round(Number(event.target.value) || 0);
+                    const next = draft.steps.slice();
+                    next[index] = { ...step, tempC: value > 0 ? Math.round(tempToC(value, unit)) : undefined };
+                    patch({ steps: next });
+                  }}
+                />
+              </label>
               <label className="mini-field">
                 <span>Repeat</span>
                 <input

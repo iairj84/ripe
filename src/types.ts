@@ -53,6 +53,8 @@ export interface RecipeStep {
   label: string;
   minutes: number;
   note: string;
+  /** Oven temperature in Celsius for this step, e.g. the second stage of a two-stage bake. */
+  tempC?: number;
   /** How many times the step happens, e.g. four sets of stretch and folds. */
   repeat?: number;
   /** Minutes between repeats. Ignored when repeat is 1. */

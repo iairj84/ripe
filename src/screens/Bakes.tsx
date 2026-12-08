@@ -4,7 +4,7 @@ import { Empty, Icon, NumField, Sheet, Stars, TextField, Toggle, type IconName }
 import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
 import { authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
 import { grams } from '../lib/calc';
-import { formatTemp, tempFromC, tempSuffix, tempToC } from '../lib/temp';
+import { formatTemp, localizeTemps, tempFromC, tempSuffix, tempToC } from '../lib/temp';
 import { makeBake } from '../lib/store';
 import { HOUR, dayLabel, duration, fromLocalInput, relative, timeOfDay, toLocalInput } from '../lib/time';
 
@@ -525,7 +525,7 @@ export function Bakes({
                         <span className="step-time">
                           {dayLabel(step.at)} · {timeOfDay(new Date(step.at))}
                         </span>
-                        {step.note && <span className="step-note">{step.note}</span>}
+                        {step.note && <span className="step-note">{localizeTemps(step.note, unit)}</span>}
                       </span>
                     </button>
                   ))}

@@ -1,6 +1,6 @@
 import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, StarterStorage } from '../types';
 import { HOUR } from './time';
-import { PACK_RECIPES, PACK_VERSION, clonePackRecipes } from '../data/recipes';
+import { PACK_RECIPES, PACK_VERSION, clonePackRecipes, upgradePackNotes } from '../data/recipes';
 
 const KEY = 'levain.v1';
 
@@ -84,11 +84,16 @@ function normalize(data: Partial<AppData>): AppData {
         )
       : [];
 
+  // An upgrade also tidies the prose of pack recipes that are still as shipped.
+  // It only rewrites text that still matches what an earlier pack shipped, so it
+  // runs on every load and needs no version of its own.
+  const current = recipes.map(upgradePackNotes);
+
   // Recipes saved before a field existed pick up the pack's value once; anything
   // the user has set is left alone.
   const packById = new Map(PACK_RECIPES.map((recipe) => [recipe.id, recipe]));
   const packByName = new Map(PACK_RECIPES.map((recipe) => [recipe.name.trim().toLowerCase(), recipe]));
-  const filled = recipes.map((recipe) => {
+  const filled = current.map((recipe) => {
     const source = packById.get(recipe.id) ?? packByName.get(recipe.name.trim().toLowerCase());
     if (!source) return recipe;
     const next = { ...recipe };

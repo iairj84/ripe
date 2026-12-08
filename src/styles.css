@@ -939,6 +939,16 @@ textarea {
   line-height: 1.45;
 }
 
+.step-temp {
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: #f4ecdd;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .step-index {
   flex: none;
   width: 74px;
