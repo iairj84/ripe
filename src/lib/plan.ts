@@ -37,7 +37,7 @@ export function authoredRetardHours(recipe: Recipe): number {
   return Math.max(0, (steps[index + 1].minutes - steps[index].minutes) / 60);
 }
 
-export type PlanRowKind = 'feed' | 'mix' | 'retard' | 'oven' | 'out';
+export type PlanRowKind = 'feed' | 'mix' | 'step' | 'retard' | 'oven' | 'out';
 
 export interface PlanRow {
   id: string;
@@ -185,13 +185,29 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
     at: startAt,
     kind: 'mix',
   });
-  if (retardStartAt !== null) {
+  // Everything the dough goes through between the mix and the oven keeps its
+  // own time here, so shaping and proofing hours are visible before you start.
+  for (const step of planned) {
+    if (step.minutes <= 0) continue;
+    if (step === ovenStep) break;
+    if (RETARD_LABEL.test(step.label)) {
+      if (retardStartAt !== null) {
+        rows.push({
+          id: 'retard',
+          label: step.label || 'Cold retard',
+          detail: `${retardHours} h in the fridge`,
+          at: retardStartAt,
+          kind: 'retard',
+        });
+      }
+      continue;
+    }
     rows.push({
-      id: 'retard',
-      label: retardStep?.label || 'Cold retard',
-      detail: `${retardHours} h in the fridge`,
-      at: retardStartAt,
-      kind: 'retard',
+      id: step.id,
+      label: step.label.length > 60 ? `${step.label.slice(0, 57).trimEnd()}…` : step.label,
+      detail: '',
+      at: startAt + step.minutes * MINUTE,
+      kind: 'step',
     });
   }
   rows.push({

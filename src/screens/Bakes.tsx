@@ -21,6 +21,7 @@ import {
 const PLAN_ICON: Record<PlanRowKind, IconName> = {
   feed: 'wheat',
   mix: 'jar',
+  step: 'clock',
   retard: 'clock',
   oven: 'flame',
   out: 'bread',
@@ -29,6 +30,7 @@ const PLAN_ICON: Record<PlanRowKind, IconName> = {
 const PLAN_ICON_TONE: Record<PlanRowKind, string> = {
   feed: 'is-wheat',
   mix: 'is-sage',
+  step: 'is-sage',
   retard: 'is-sage',
   oven: 'is-crust',
   out: 'is-crust',
