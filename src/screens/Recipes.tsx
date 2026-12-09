@@ -87,6 +87,31 @@ export function Recipes({
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState('');
 
+  // Text in the Pieces / Grams each boxes on this sheet. Empty or unfinished
+  // text stays on screen; the saved recipe changes only for valid numbers.
+  const recipePiecesKey = recipe ? recipe.id : '';
+  const savedCount = pieces?.count ?? 1;
+  const savedGrams = Math.round(pieces?.grams ?? (recipe ? doughAtOne(recipe) : 0));
+  const [countText, setCountText] = useState(String(savedCount));
+  const [gramsText, setGramsText] = useState(String(savedGrams));
+  useEffect(() => {
+    setCountText(String(savedCount));
+    setGramsText(String(savedGrams));
+    // Reset only when the recipe changes, not on every saved-value change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recipePiecesKey]);
+
+  // A closed or switched sheet shows the saved numbers, not text left over
+  // from a half-finished edit.
+  useEffect(() => {
+    if (!detailId) return;
+    const opened = data.recipes.find((entry) => entry.id === detailId);
+    if (!opened) return;
+    const saved = recipePieces(opened);
+    setCountText((previous) => (previous.trim() === '' || Number.parseFloat(previous) !== saved.count ? String(saved.count) : previous));
+    setGramsText((previous) => (previous.trim() === '' || Number.parseFloat(previous) !== saved.grams ? String(Math.round(saved.grams)) : previous));
+  }, [detailId]);
+
   const runImport = async () => {
     setImportBusy(true);
     setImportError('');
@@ -176,9 +201,14 @@ export function Recipes({
                     type="number"
                     inputMode="numeric"
                     min={1}
-                    value={pieces?.count ?? 1}
+                    value={countText}
                     onChange={(event) => {
-                      const count = Math.max(1, Math.round(Number.parseFloat(event.target.value) || 1));
+                      const raw = event.target.value;
+                      setCountText(raw);
+                      if (!raw.trim()) return;
+                      const parsed = Number.parseFloat(raw);
+                      if (!Number.isFinite(parsed)) return;
+                      const count = Math.max(1, Math.round(parsed));
                       onBatch(recipe.id, count, pieces?.grams ?? Math.round(doughAtOne(recipe)));
                     }}
                   />
@@ -192,10 +222,14 @@ export function Recipes({
                     type="number"
                     inputMode="decimal"
                     min={0}
-                    value={pieces?.grams ?? Math.round(doughAtOne(recipe))}
+                    value={gramsText}
                     onChange={(event) => {
-                      const grams = Math.max(0, Number.parseFloat(event.target.value) || 0);
-                      onBatch(recipe.id, pieces?.count ?? 1, grams);
+                      const raw = event.target.value;
+                      setGramsText(raw);
+                      if (!raw.trim()) return;
+                      const parsed = Number.parseFloat(raw);
+                      if (!Number.isFinite(parsed)) return;
+                      onBatch(recipe.id, pieces?.count ?? 1, Math.max(0, parsed));
                     }}
                   />
                   <span className="input-suffix">g</span>

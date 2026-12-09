@@ -204,8 +204,15 @@ export function NumField({
 }) {
   const [text, setText] = useState(toText(value));
 
+  // Keep what you typed while you type it ("" or "1." included). Only adopt a
+  // new value from outside when it is not the number you just typed, so a
+  // cleared field stays cleared instead of snapping straight back.
   useEffect(() => {
-    setText((previous) => (Number.parseFloat(previous) === value ? previous : toText(value)));
+    setText((previous) => {
+      if (previous === toText(value)) return previous;
+      if (previous.trim().length > 0 && Number.parseFloat(previous) === value) return previous;
+      return toText(value);
+    });
   }, [value]);
 
   return (
@@ -222,8 +229,11 @@ export function NumField({
           onChange={(event) => {
             const raw = event.target.value;
             setText(raw);
+            // An empty field means "not typed yet": keep the last saved value
+            // rather than collapsing 0 to a floor (1 for pieces) mid-edit.
+            if (raw.trim().length === 0) return;
             const parsed = Number.parseFloat(raw);
-            onChange(Number.isFinite(parsed) ? parsed : 0);
+            if (Number.isFinite(parsed)) onChange(parsed);
           }}
         />
         {suffix && <span className="input-suffix">{suffix}</span>}
