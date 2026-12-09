@@ -1,7 +1,7 @@
 import type { Recipe, RecipeStep } from '../types';
 import { HOUR, MINUTE } from './time';
 import { levainBuild, waterForTarget } from './calc';
-import { batchOf } from './batch';
+import { batchOf, pieceScale, type Pieces } from './batch';
 
 /** Steps whose label says the dough goes into the fridge. */
 const RETARD_LABEL = /retard|fridge|refrigerat|cold/i;
@@ -60,6 +60,10 @@ export interface BakePlan {
   feedLeadHours: number;
   /** The batch saved on the recipe, so the amounts in the plan match the recipe sheet. */
   batch: number;
+  /** The pieces the plan runs on, so the bake can be named for what it makes. */
+  pieces: Pieces;
+  /** Flour in grams at the plan's scale, so hints match the mix row. */
+  flour: number;
   levain: { keep: number; flour: number; water: number; total: number };
   /** The starter percentage the plan runs on, after any change you made here. */
   starterPercent: number;
@@ -82,6 +86,8 @@ export interface PlanInput {
   now: number;
   /** Stretches the run up to the fridge for a slower or faster kitchen; 1 keeps the recipe. */
   bulkScale?: number;
+  /** How the dough is made: pieces at a weight each. Defaults to the recipe's saved pieces. */
+  pieces?: Pieces;
   /** Starter as a share of the flour. More starter ferments faster, so the day gets shorter. */
   starterPercent?: number;
 }
@@ -155,8 +161,12 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
   const feedAt = startAt - feedLeadHours * HOUR;
 
   // The batch multiplies what you weigh out; the step times are untouched.
+  // Piece settings set the total dough weight, so the multiplier is the pieces'
+  // weight over what one batch weighs.
   const batch = batchOf(recipe);
-  const flour = recipe.flourTotal * batch;
+  const pieces: Pieces = input.pieces ?? { count: 1, grams: 0 };
+  const scale = input.pieces ? pieceScale(recipe, pieces, starterPercent) : batch;
+  const flour = recipe.flourTotal * scale;
   const starterGrams = (flour * starterPercent) / 100;
   const salt = (flour * recipe.saltPercent) / 100;
   // The levain brings its own water, so the water you weigh out drops as the
@@ -250,6 +260,8 @@ export function buildBakePlan(input: PlanInput): BakePlan | null {
     bakeMinutes,
     feedLeadHours,
     batch,
+    pieces,
+    flour,
     levain,
     starterPercent,
     authoredStarterPercent,

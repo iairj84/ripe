@@ -8,7 +8,7 @@ import type { Recipe, RecipeStep } from '../types';
  * (or name) is missing, skipping the ones the user deleted. To publish a new
  * recipe, add it here and raise `PACK_VERSION`.
  */
-export const PACK_VERSION = 4;
+export const PACK_VERSION = 5;
 
 export const PACK_ID_PREFIX = 'pack_';
 
@@ -47,6 +47,8 @@ function packRecipe(
     notes: input.notes,
     bakeMinutes: input.bakeMinutes,
     bakeTempF: input.bakeTempF,
+    piecesCount: input.piecesCount,
+    pieceGrams: input.pieceGrams,
   };
 }
 
@@ -171,8 +173,9 @@ export const PACK_RECIPES: Recipe[] = [
     flourTotal: 500,
     levainHydration: 100,
     flourBlend: [{ name: 'Bread flour', percent: 100 }],
-    notes:
-      'Four 220 g balls. A day in the fridge makes them easier to open. Bake on a preheated steel or in a very hot oven.',
+        notes: 'Four 220 g balls. A day in the fridge makes them easier to open. Bake on a preheated steel or in a very hot oven.',
+    piecesCount: 4,
+    pieceGrams: 220,
     bakeMinutes: 7,
     bakeTempF: 500,
     steps: [
@@ -199,6 +202,8 @@ export const PACK_RECIPES: Recipe[] = [
       { name: 'Whole wheat', percent: 10 },
     ],
     notes: 'Three 330 g baguettes, same day. Shape gently or the crumb goes tight.',
+    piecesCount: 3,
+    pieceGrams: 330,
     bakeMinutes: 24,
     bakeTempF: 475,
     steps: [
@@ -284,6 +289,18 @@ function packSource(recipe: Recipe): Recipe | undefined {
     PACK_RECIPES.find((entry) => entry.id === recipe.id) ??
     PACK_RECIPES.find((entry) => entry.name.trim().toLowerCase() === recipe.name.trim().toLowerCase())
   );
+}
+
+/**
+ * Hands piece settings to a saved pack recipe that matches what the pack shipped,
+ * including its formulas. A recipe the user edited keeps its own numbers, so
+ * this only ever adds the missing piece fields.
+ */
+export function packPieces(recipe: Recipe): Recipe {
+  const source = packSource(recipe);
+  if (!source?.piecesCount || !source.pieceGrams) return recipe;
+  if (recipe.piecesCount !== undefined || recipe.pieceGrams !== undefined) return recipe;
+  return { ...recipe, piecesCount: source.piecesCount, pieceGrams: source.pieceGrams };
 }
 
 /**

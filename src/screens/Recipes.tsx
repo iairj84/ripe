@@ -4,7 +4,7 @@ import { Empty, Icon, NumField, Sheet, TextField } from '../components/ui';
 import { importRecipeFromUrl, recipeFromImported } from '../lib/recipeImport';
 import { formatTemp, localizeTemps, tempFromF, tempSuffix, tempToF } from '../lib/temp';
 import { waterForTarget } from '../lib/calc';
-import { BATCH_SCALES, batchLabel, batchOf } from '../lib/batch';
+import { doughAtOne, recipePieces } from '../lib/batch';
 import { uid } from '../lib/store';
 import { nowIso } from '../lib/time';
 
@@ -33,6 +33,12 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
+function piecesLabel(recipe: Recipe): string {
+  const pieces = recipePieces(recipe);
+  if (pieces.count > 1) return `${pieces.count} × ${Math.round(pieces.grams)} g`;
+  return `${Math.round(pieces.grams)} g dough`;
+}
+
 function offsetLabel(minutes: number): string {
   const total = Math.abs(minutes);
   const hours = Math.floor(total / 60);
@@ -53,7 +59,7 @@ export function Recipes({
   onSave: (recipe: Recipe) => void;
   onDelete: (id: string) => void;
   onBake: (recipe: Recipe) => void;
-  onBatch: (id: string, batch: number) => void;
+  onBatch: (id: string, piecesCount: number, pieceGrams: number) => void;
 }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -62,7 +68,8 @@ export function Recipes({
   const recipe = data.recipes.find((entry) => entry.id === detailId) ?? null;
   const unit: TempUnit = data.tempUnit ?? 'f';
   // The batch is saved on the recipe, so the planner weighs out the same amounts.
-  const scale = recipe ? batchOf(recipe) : 1;
+  const pieces = recipe ? recipePieces(recipe) : null;
+  const scale = recipe && pieces ? (pieces.count * pieces.grams) / doughAtOne(recipe) : 1;
   const scaled = (grams: number) => Math.round(grams * scale);
   // The levain is part water, so the water you weigh out is what is left of the
   // dough's hydration after the levain has given its share.
@@ -130,7 +137,7 @@ export function Recipes({
               <div className="recipe-chips">
                 <span className="mini-tag">{entry.hydration}% hydration</span>
                 <span className="mini-tag">{entry.starterPercent}% starter</span>
-                <span className="mini-tag">{entry.flourTotal} g flour</span>
+                <span className="mini-tag">{piecesLabel(entry)}</span>
               </div>
               <p className="note">
                 {plural(entry.steps.length, 'step')} · {plural(entry.flourBlend.length, 'flour')}
@@ -160,21 +167,46 @@ export function Recipes({
       >
         {recipe && (
           <div className="stack">
-            <div className="field">
-              <span className="field-label">Batch</span>
-              <div className="chips">
-                {BATCH_SCALES.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`chip${scale === value ? ' active' : ''}`}
-                    onClick={() => onBatch(recipe.id, value)}
-                  >
-                    {batchLabel(value)}
-                  </button>
-                ))}
-              </div>
+            <div className="grid-2">
+              <label className="field">
+                <span className="field-label">Pieces</span>
+                <span className="field-control">
+                  <input
+                    className="field-input"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    value={pieces?.count ?? 1}
+                    onChange={(event) => {
+                      const count = Math.max(1, Math.round(Number.parseFloat(event.target.value) || 1));
+                      onBatch(recipe.id, count, pieces?.grams ?? Math.round(doughAtOne(recipe)));
+                    }}
+                  />
+                </span>
+              </label>
+              <label className="field">
+                <span className="field-label">Grams each</span>
+                <span className="field-control">
+                  <input
+                    className="field-input"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={pieces?.grams ?? Math.round(doughAtOne(recipe))}
+                    onChange={(event) => {
+                      const grams = Math.max(0, Number.parseFloat(event.target.value) || 0);
+                      onBatch(recipe.id, pieces?.count ?? 1, grams);
+                    }}
+                  />
+                  <span className="input-suffix">g</span>
+                </span>
+              </label>
             </div>
+            <p className="hint-line">
+              {pieces && pieces.count === 1
+                ? `One piece of ${Math.round(pieces.grams)} g. Set pieces and grams when the dough is made in pieces — four balls, three baguettes.`
+                : `${pieces?.count} pieces at ${Math.round(pieces?.grams ?? 0)} g — ${Math.round((pieces?.count ?? 1) * (pieces?.grams ?? 0))} g of dough.`}
+            </p>
 
             <div className="summary-box">
               <div className="result-row">
@@ -399,6 +431,23 @@ function RecipeEditor({
           suffix="%"
           step={0.1}
           onChange={(saltPercent) => patch({ saltPercent })}
+        />
+      </div>
+
+      <div className="grid-2">
+        <NumField
+          label="Pieces"
+          value={draft.piecesCount ?? 1}
+          min={1}
+          onChange={(value) => patch({ piecesCount: Math.max(1, Math.round(value)) })}
+          hint="How many loaves, balls or pieces the dough makes."
+        />
+        <NumField
+          label="Grams each"
+          value={draft.pieceGrams ?? Math.round(doughAtOne(draft))}
+          suffix="g"
+          onChange={(value) => patch({ pieceGrams: Math.max(0, value) })}
+          hint="Weight of one piece. A day's dough, four 220 g balls — that sort of thing."
         />
       </div>
 

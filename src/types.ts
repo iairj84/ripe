@@ -81,8 +81,16 @@ export interface Recipe {
   /**
    * How much of the formula you last picked on the recipe sheet (0.5 = half, 2 = double).
    * The detail sheet and the planner both scale their amounts by it; the schedule never moves.
+   * Superseded by the piece settings below; kept so older saves keep their amounts.
    */
   batch?: number;
+  /**
+   * How the dough is made: this many pieces at this many grams each (four 220 g
+   * pizza balls). The planner scales the formula to that total weight. When
+   * either is missing, the recipe falls back to one piece at the batch amount.
+   */
+  piecesCount?: number;
+  pieceGrams?: number;
 }
 
 export interface BakeStep {

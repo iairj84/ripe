@@ -3,7 +3,7 @@ import type { AppData, Bake, Recipe } from '../types';
 import { Empty, Icon, NumField, Sheet, Stars, TextField, Toggle, type IconName } from '../components/ui';
 import { bakeProgress, bakeStepCount, lastFedFlour } from '../lib/derive';
 import { authoredBulkHours, authoredRetardHours, buildBakePlan, hasRetardStep, type PlanRowKind } from '../lib/plan';
-import { batchLabel } from '../lib/batch';
+import { doughAtOne, pieceScale, recipePieces } from '../lib/batch';
 import { bulkEstimate, grams } from '../lib/calc';
 import { cFromF, fFromC, formatTemp, localizeTemps, tempFromF, tempSuffix, tempToF } from '../lib/temp';
 import { makeBake } from '../lib/store';
@@ -35,6 +35,30 @@ const PLAN_ICON_TONE: Record<PlanRowKind, string> = {
   oven: 'is-crust',
   out: 'is-crust',
 };
+
+/** What the plan makes, for the bake's name: "Four 220 g balls" and the like. */
+function pieceName(count: number): string {
+  if (count === 1) return 'One piece';
+  if (count === 2) return 'Two pieces';
+  if (count === 3) return 'Three pieces';
+  if (count === 4) return 'Four pieces';
+  return `${count} pieces`;
+}
+
+function piecesTitle(plan: { recipe: Recipe; pieces?: { count: number; grams: number } }): string {
+  const pieces = plan.pieces;
+  if (!pieces || pieces.count < 1) return plan.recipe.name;
+  if (pieces.count === 1) return pieces.grams > 0 ? `${plan.recipe.name} · ${Math.round(pieces.grams)} g` : plan.recipe.name;
+  return `${plan.recipe.name} · ${Math.round(pieces.grams)} g × ${pieces.count}`;
+}
+
+function pieceLabel(count: number): string {
+  if (count === 1) return 'One piece';
+  if (count === 2) return 'Two pieces';
+  if (count === 3) return 'Three pieces';
+  if (count === 4) return 'Four pieces';
+  return `${count} pieces`;
+}
 
 /** The recipe's own retard length, rounded down to whole hours as a starting point. */
 function retardDefault(recipe: Recipe): number {
@@ -93,6 +117,7 @@ export function Bakes({
   const [planKitchenF, setPlanKitchenF] = useState(70);
   const [planBulkScale, setPlanBulkScale] = useState(1);
   const [planStarter, setPlanStarter] = useState<number | null>(null);
+  const [planPieces, setPlanPieces] = useState<{ count: number; grams: number } | null>(null);
   const unit = data.tempUnit ?? 'f';
   const [planRemind, setPlanRemind] = useState(notificationsOn);
 
@@ -124,6 +149,7 @@ export function Bakes({
     setPlanKitchenF(70);
     setPlanBulkScale(1);
     setPlanStarter(null);
+    setPlanPieces(null);
     setPlanRemind(notificationsOn);
     setPlanOpen(true);
   };
@@ -135,6 +161,7 @@ export function Bakes({
     setPlanOvenTempF(next.bakeTempF ?? 0);
     setPlanBulkScale(1);
     setPlanStarter(null);
+    setPlanPieces(null);
   };
 
   const bakes = [...data.bakes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -171,7 +198,11 @@ export function Bakes({
   const authoredBulk = planRecipe ? authoredBulkHours(planRecipe) : 0;
   const planStarterPct = planStarter ?? planRecipe?.starterPercent ?? 20;
   const planStarterChanged = planRecipe !== null && Math.abs(planStarterPct - planRecipe.starterPercent) > 0.05;
-  const planFlour = planRecipe ? planRecipe.flourTotal * (planRecipe.batch ?? 1) : 0;
+  const savedPieces = planRecipe ? recipePieces(planRecipe) : null;
+  const activePieces = planPieces ?? savedPieces;
+  const planFlour = planRecipe
+    ? planRecipe.flourTotal * pieceScale(planRecipe, activePieces ?? { count: 1, grams: doughAtOne(planRecipe, planStarterPct) }, planStarterPct)
+    : 0;
   const bulk =
     authoredBulk > 0
       ? bulkEstimate({ doughC: cFromF(planDoughF), kitchenC: cFromF(planKitchenF), authoredHours: authoredBulk })
@@ -187,6 +218,7 @@ export function Bakes({
         now,
         bulkScale: planBulkScale,
         starterPercent: planStarterPct,
+        pieces: planPieces ?? savedPieces ?? undefined,
       })
     : null;
 
@@ -202,14 +234,14 @@ export function Bakes({
   const createPlannedBake = () => {
     if (!plan) return;
     const next = makeBake({
-      title: plan.batch === 1 ? plan.recipe.name : `${plan.recipe.name} · ${batchLabel(plan.batch)}`,
+      title: piecesTitle(plan),
       startedAt: new Date(plan.startAt).toISOString(),
       recipe: plan.recipe,
       hydration: plan.recipe.hydration,
       notes: `Planned from a ${timeOfDay(new Date(plan.startAt))} mix${
-        plan.batch === 1
-          ? ''
-          : ` at ${batchLabel(plan.batch)} (${Math.round(plan.recipe.flourTotal * plan.batch)} g flour)`
+        plan.pieces.count > 1
+          ? ` — ${plan.pieces.count} × ${Math.round(plan.pieces.grams)} g (${Math.round(plan.flour)} g flour)`
+          : ''
       }${plan.retardHours > 0 ? ` with a ${plan.retardHours} h cold retard` : ''} — out of the oven at ${timeOfDay(
         new Date(plan.ovenOutAt),
       )}.`,
@@ -437,6 +469,37 @@ export function Bakes({
           </p>
         )}
 
+        <div className="grid-2">
+          <NumField
+            label="Pieces"
+            value={(planPieces ?? savedPieces)?.count ?? 1}
+            min={1}
+            onChange={(value) =>
+              setPlanPieces({
+                count: Math.max(1, Math.round(value)),
+                grams: (planPieces ?? savedPieces)?.grams ?? planFlour,
+              })
+            }
+            hint={
+              ((planPieces ?? savedPieces)?.count ?? 1) === 1
+                ? 'One piece. Set more for balls, rolls or baguettes.'
+                : `${pieceLabel((planPieces ?? savedPieces)?.count ?? 1)} of dough.`
+            }
+          />
+          <NumField
+            label="Grams each"
+            value={(planPieces ?? savedPieces)?.grams ?? planFlour}
+            suffix="g"
+            onChange={(value) =>
+              setPlanPieces({
+                count: (planPieces ?? savedPieces)?.count ?? 1,
+                grams: Math.max(0, value),
+              })
+            }
+            hint="Weight of one piece. Flour, starter and water scale to this total."
+          />
+        </div>
+
         <NumField
           label="Feed the starter before"
           value={planLead}
@@ -544,11 +607,13 @@ export function Bakes({
                   </span>
                 </div>
               )}
-              {plan.batch !== 1 && (
+              {plan.pieces && plan.pieces.count > 0 && (
                 <div className="result-row">
-                  <span className="result-key">Batch</span>
+                  <span className="result-key">Pieces</span>
                   <span className="result-val">
-                    {batchLabel(plan.batch)} · {Math.round(plan.recipe.flourTotal * plan.batch)} g flour
+                    {plan.pieces.count === 1
+                      ? `${Math.round(plan.pieces.grams)} g`
+                      : `${plan.pieces.count} × ${Math.round(plan.pieces.grams)} g · ${Math.round(plan.pieces.count * plan.pieces.grams)} g dough`}
                   </span>
                 </div>
               )}

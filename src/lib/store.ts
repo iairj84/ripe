@@ -1,6 +1,6 @@
 import type { AppData, Bake, BakeStep, Feeding, Jar, Recipe, RecipeStep, StarterStorage } from '../types';
 import { HOUR } from './time';
-import { PACK_RECIPES, PACK_VERSION, clonePackRecipes, upgradePackNotes, upgradePackTemps } from '../data/recipes';
+import { PACK_RECIPES, PACK_VERSION, clonePackRecipes, packPieces, upgradePackNotes, upgradePackTemps } from '../data/recipes';
 
 /** Kept from the Levain days on purpose: the same key means the rename keeps every feed and bake. */
 const KEY = 'levain.v1';
@@ -106,7 +106,7 @@ function normalize(data: Partial<AppData>): AppData {
   // that are still as shipped. It only rewrites text and numbers that still
   // match what an earlier pack shipped, so it runs on every load and needs no
   // version of its own.
-  const current = recipes.map(upgradePackNotes).map(upgradePackTemps);
+  const current = recipes.map(upgradePackNotes).map(upgradePackTemps).map(packPieces);
 
   // Recipes saved before a field existed pick up the pack's value once; anything
   // the user has set is left alone.
